@@ -98,7 +98,11 @@ impl VendorSettings {
 pub struct Settings {
     pub vendors: BTreeMap<String, VendorSettings>,
     pub download_dir: PathBuf,
+    /// Old setting, no longer used: installers are deleted after a
+    /// successful install unless `keep_installers` is on.
     pub delete_after_install: bool,
+    /// Keep downloaded installers after a successful install.
+    pub keep_installers: bool,
     pub max_parallel_downloads: usize,
 }
 
@@ -115,6 +119,7 @@ impl Default for Settings {
                 .collect(),
             download_dir,
             delete_after_install: false,
+            keep_installers: false,
             max_parallel_downloads: 3,
         }
     }

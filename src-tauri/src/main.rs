@@ -11,6 +11,20 @@ mod sonnox_web;
 use tauri::Manager;
 
 fn main() {
+    // Started by the app itself, as root, for one install session.
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("--root-worker") {
+        let dir = std::path::PathBuf::from(args.get(2).expect("--root-worker needs a folder"));
+        let code = match pm_core::worker::run(&dir) {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("root worker: {e}");
+                1
+            }
+        };
+        std::process::exit(code);
+    }
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())

@@ -69,7 +69,8 @@ Run the tests with `cargo test`.
 | Ample activation | *Activation Manager* opens `/Applications/Ample Sound/ActivationManager3.app`. |
 | Sonnox downloads | Sonnox's download server refuses plain downloads, so the app downloads through a sonnox.com window the way their site does. If a download does not start, click *Sign in* on the Sonnox tab, sign in, close the window and retry. *Install from file* installs an installer you downloaded yourself. |
 | Settings per brand | Formats, plugin folders and library folders are stored per brand in `settings.json` (`vendors.ample`, `vendors.sonnox`). A new brand gets its own block with defaults. |
-| One password | All privileged steps are written to one shell script and run through the standard macOS administrator prompt (`osascript ... with administrator privileges`). The script writes progress lines that the app turns into the step list. |
+| Download, install, delete | Each product installs as soon as its download finishes, and its installer is deleted right after a successful install (unless *Keep installers* is on). A product keeps its download slot until it is installed, so only a few installers are on disk at once. |
+| One password | Installs: the app starts its own binary once as an administrator helper (`--root-worker`, one standard macOS password prompt) and sends each product's steps to it through a named pipe in a private folder as downloads finish. The helper only runs steps that pass the same safety checks (`batch::render_op`) and exits when the batch ends or the app quits. Uninstalls run as one script with one prompt. |
 
 Where things are stored: `~/Library/Application Support/local.pluginmanager.app/`
 (`settings.json`, `state.json`, and `work/last-install.log`, the log of the last install).

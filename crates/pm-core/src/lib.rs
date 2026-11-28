@@ -19,6 +19,7 @@ pub mod state;
 pub mod status;
 pub mod uninstall;
 pub mod version;
+pub mod worker;
 
 pub use error::{Error, Result};
 pub use format::Format;

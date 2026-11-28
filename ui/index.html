@@ -228,7 +228,8 @@
             <span id="dl-dir" class="path"></span>
             <button type="button" id="pick-dl-dir" class="ghost">Choose</button>
           </div>
-          <label><input type="checkbox" id="delete-after"> Delete installers after a successful install</label>
+          <label><input type="checkbox" id="keep-installers"> Keep installers after installing</label>
+          <p class="hint">Off: each installer is deleted right after it installs, so only a few are ever on disk at once. Each product installs as soon as its download finishes.</p>
           <label>Downloads at once <input type="number" id="parallel" min="1" max="8" class="num"></label>
         </fieldset>
         <fieldset>

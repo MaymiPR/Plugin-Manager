@@ -73,14 +73,14 @@ pub(crate) struct Finished {
 
 /// A remote file to download for one product.
 #[derive(Debug, Clone)]
-struct Remote {
+pub(crate) struct Remote {
     part: &'static str,
     url: String,
     file_name: String,
 }
 
 #[derive(Debug, Clone)]
-struct Item {
+pub(crate) struct Item {
     code: String,
     name: String,
     remotes: Vec<Remote>,
@@ -171,6 +171,145 @@ fn items_for(app: &AppHandle, req: &InstallRequest) -> Result<Vec<Item>, String>
     Ok(items)
 }
 
+/// The administrator helper for one install session: started once (one
+/// password prompt), then fed each product's steps as its download finishes.
+struct RootSession {
+    dir: PathBuf,
+    writer: Option<std::fs::File>,
+    exited: Arc<std::sync::atomic::AtomicBool>,
+    error: Arc<Mutex<Option<String>>>,
+    next: usize,
+}
+
+impl RootSession {
+    fn new(dir: PathBuf) -> Self {
+        RootSession {
+            dir,
+            writer: None,
+            exited: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            error: Arc::new(Mutex::new(None)),
+            next: 0,
+        }
+    }
+
+    /// Ask for the password (first time only) and connect to the helper.
+    async fn ensure_started(&mut self, app: &AppHandle) -> Result<(), String> {
+        if self.writer.is_some() {
+            return Ok(());
+        }
+        pm_core::worker::prepare(&self.dir).map_err(|e| e.to_string())?;
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let (dir, exited, error) = (self.dir.clone(), self.exited.clone(), self.error.clone());
+        phase(app, "waiting_password", "Enter your Mac password once for this batch");
+        std::thread::spawn(move || {
+            let out = std::process::Command::new("/usr/bin/osascript")
+                .args([
+                    "-e",
+                    "on run argv",
+                    "-e",
+                    "do shell script quoted form of (item 1 of argv) & \" --root-worker \" & quoted form of (item 2 of argv) with prompt \"Plugin Manager needs your password to install plugins.\" with administrator privileges",
+                    "-e",
+                    "end run",
+                ])
+                .arg(&exe)
+                .arg(&dir)
+                .output();
+            match out {
+                Ok(o) if !o.status.success() => {
+                    let err = String::from_utf8_lossy(&o.stderr).to_string();
+                    *error.lock().expect("error lock") = Some(if err.contains("-128") {
+                        "Installation cancelled (password prompt closed).".into()
+                    } else {
+                        format!("The administrator helper stopped: {}", err.trim())
+                    });
+                }
+                Err(e) => *error.lock().expect("error lock") = Some(e.to_string()),
+                _ => {}
+            }
+            exited.store(true, Ordering::SeqCst);
+        });
+        let (dir, exited) = (self.dir.clone(), self.exited.clone());
+        let w = tauri::async_runtime::spawn_blocking(move || {
+            pm_core::worker::open_writer(&dir, || exited.load(Ordering::SeqCst))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| self.error.lock().expect("error lock").clone().unwrap_or_else(|| e.to_string()))?;
+        self.writer = Some(w);
+        Ok(())
+    }
+
+    /// Send steps to the helper and wait for each result.
+    async fn run_steps(&mut self, app: &AppHandle, steps: &[batch::Step]) -> Result<(Vec<Option<bool>>, StepOutputs), String> {
+        use std::io::Write;
+        self.ensure_started(app).await?;
+        phase(app, "installing", steps.first().map(|s| s.label.split(':').next().unwrap_or("").to_string()).unwrap_or_default());
+        let first = self.next;
+        {
+            let w = self.writer.as_mut().expect("started");
+            for st in steps {
+                w.write_all(pm_core::worker::encode(self.next, &st.op).as_bytes()).map_err(|e| e.to_string())?;
+                self.next += 1;
+            }
+            w.flush().map_err(|e| e.to_string())?;
+        }
+        let log = pm_core::worker::log_path(&self.dir);
+        let mut ok: Vec<Option<bool>> = vec![None; steps.len()];
+        let mut announced: BTreeSet<usize> = BTreeSet::new();
+        loop {
+            let text = tokio::fs::read_to_string(&log).await.unwrap_or_default();
+            for ev in text.lines().filter_map(batch::parse_log_line) {
+                let (idx, state) = match ev {
+                    LogEvent::Begin { step } => (step, "running"),
+                    LogEvent::Ok { step } => (step, "ok"),
+                    LogEvent::Fail { step, .. } => (step, "failed"),
+                    LogEvent::Done { .. } => continue,
+                };
+                if idx < first || idx >= first + steps.len() {
+                    continue;
+                }
+                let local = idx - first;
+                if state != "running" {
+                    ok[local] = Some(state == "ok");
+                }
+                if announced.insert(idx * 3 + if state == "running" { 0 } else { 1 }) {
+                    let s = &steps[local];
+                    let _ = app.emit(
+                        "install-step",
+                        StepEvent { index: idx, total: 0, label: s.label.clone(), product: s.product.clone(), state },
+                    );
+                }
+            }
+            if ok.iter().all(|o| o.is_some()) {
+                let outs = batch::step_outputs(&text)
+                    .into_iter()
+                    .filter(|(i, _)| *i >= first && *i < first + steps.len())
+                    .map(|(i, o)| (i - first, o))
+                    .collect();
+                return Ok((ok, outs));
+            }
+            if self.exited.load(Ordering::SeqCst) {
+                return Err(self.error.lock().expect("error lock").clone().unwrap_or_else(|| "the administrator helper stopped".into()));
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+    }
+
+    /// End the session: closing the pipe makes the helper exit.
+    fn finish(mut self) {
+        self.writer.take();
+        let log = pm_core::worker::log_path(&self.dir);
+        let ctx_copy = log.with_file_name("last-install.log");
+        let _ = std::fs::copy(&log, ctx_copy);
+    }
+}
+
+/// A product whose downloads are done, waiting to be installed.
+struct Ready {
+    job: Job,
+    done: tokio::sync::oneshot::Sender<()>,
+}
+
 async fn run(app: &AppHandle, req: InstallRequest) -> Result<Finished, String> {
     let ctx = app.state::<AppCtx>();
     let settings = ctx.settings();
@@ -180,202 +319,207 @@ async fn run(app: &AppHandle, req: InstallRequest) -> Result<Finished, String> {
     }
     let items = items_for(app, &req)?;
     let mut finished = Finished { vendor: req.vendor.clone(), ..Default::default() };
+    let session_dir = ctx.paths.work.join(chrono::Local::now().format("session-%Y%m%d-%H%M%S").to_string());
 
-    // 1. Downloads, a few at a time.
-    phase(app, "downloading", format!("{} product(s)", items.len()));
-    let client = download::client();
-    // Sonnox downloads go through one browser window, one at a time.
-    let permits = if req.vendor == SONNOX { 1 } else { settings.max_parallel_downloads.max(1) };
-    let sem = Arc::new(Semaphore::new(permits));
-    let jobs: Arc<Mutex<BTreeMap<String, Job>>> = Arc::new(Mutex::new(BTreeMap::new()));
-    let failures: Arc<Mutex<Vec<Failure>>> = Arc::new(Mutex::new(Vec::new()));
-    let mut handles = Vec::new();
-    let dl_dir = settings.download_dir.join(&req.vendor);
-
-    for it in &items {
-        jobs.lock().expect("jobs").insert(
-            it.code.clone(),
-            Job {
-                vendor: req.vendor.clone(),
-                code: it.code.clone(),
-                name: it.name.clone(),
-                plugin_pkg: None,
-                dsp_pkg: None,
-                library_zip: None,
-            },
-        );
-        if let Some(local) = req.local_files.get(&it.code) {
-            jobs.lock().expect("jobs").get_mut(&it.code).expect("job exists").plugin_pkg = Some(local.clone());
-            continue;
-        }
-        for r in it.remotes.clone() {
-            let app = app.clone();
-            let client = client.clone();
-            let sem = sem.clone();
-            let jobs = jobs.clone();
-            let failures = failures.clone();
-            let cancel = ctx.cancel.clone();
-            let code = it.code.clone();
-            let vendor = req.vendor.clone();
-            let dest = dl_dir.join(&r.file_name);
-            handles.push(tauri::async_runtime::spawn(async move {
-                let _permit = sem.acquire().await.expect("semaphore open");
-                let emit = |state: &str, prog: Progress, message: Option<String>| {
-                    let _ = app.emit(
-                        "install-download",
-                        DownloadEvent {
-                            vendor: &vendor,
-                            code: &code,
-                            part: r.part,
-                            downloaded: prog.downloaded,
-                            total: prog.total,
-                            state,
-                            message,
-                        },
-                    );
-                };
-                let zero = Progress { downloaded: 0, total: None };
-                emit("starting", zero, None);
-                let result = if vendor == SONNOX {
-                    emit("downloading", zero, None);
-                    crate::sonnox_web::download(&app, &r.url, &dest).await
-                } else {
-                    download::download(&client, &r.url, &dest, cancel, |prog| emit("downloading", prog, None))
-                        .await
-                        .map_err(|e| e.to_string())
-                };
-                match result {
-                    Ok(path) => {
-                        emit("done", zero, None);
-                        let mut j = jobs.lock().expect("jobs");
-                        let job = j.get_mut(&code).expect("job exists");
-                        match r.part {
-                            "plugin" => job.plugin_pkg = Some(path),
-                            "dsp" => job.dsp_pkg = Some(path),
-                            _ => job.library_zip = Some(path),
-                        }
-                    }
-                    Err(e) => {
-                        emit("failed", zero, Some(e.to_string()));
-                        failures.lock().expect("failures").push(Failure {
-                            code: code.clone(),
-                            reason: format!("{} download failed: {e}", r.part),
-                        });
-                    }
-                }
-            }));
-        }
-    }
-    for h in handles {
-        let _ = h.await;
-    }
-    finished.failed.extend(failures.lock().expect("failures").drain(..));
-    if ctx.cancel.load(Ordering::SeqCst) {
-        return Err("Cancelled. Partial downloads are kept and will resume next time.".into());
-    }
-
-    let jobs: Vec<Job> = jobs
-        .lock()
-        .expect("jobs")
-        .values()
-        .filter(|j| j.plugin_pkg.is_some() || j.dsp_pkg.is_some() || j.library_zip.is_some())
-        .cloned()
-        .collect();
-    if jobs.is_empty() {
-        return Ok(finished);
-    }
-
-    // 2. Prepare as the normal user (unzip, read package contents).
-    phase(app, "preparing", "Unpacking and checking installers");
-    let work = ctx.paths.work.join(chrono::Local::now().format("batch-%Y%m%d-%H%M%S").to_string());
-    let (vs_c, jobs_c, work_c) = (vs.clone(), jobs.clone(), work.clone());
-    let names: Vec<(String, String)> = items.iter().map(|i| (i.code.clone(), i.name.clone())).collect();
-    let plan = tauri::async_runtime::spawn_blocking(move || {
-        let pre_existing: BTreeSet<PathBuf> = Format::ALL
+    // What was already installed before this batch (never pruned).
+    let pre_existing: BTreeSet<PathBuf> = tauri::async_runtime::spawn_blocking(|| {
+        Format::ALL
             .iter()
             .flat_map(|f| scan::scan_dir(*f, &f.system_dir(), 2))
             .map(|b| b.path)
-            .collect();
-        let mut plan = plan::plan_batch(&jobs_c, &vs_c, &pre_existing, &work_c);
-        if jobs_c.iter().any(|j| j.vendor == AMPLE) {
-            link_found_libraries(&jobs_c, &vs_c, &names, &mut plan);
-        }
-        plan
+            .collect()
     })
     .await
     .map_err(|e| e.to_string())?;
-    finished.notes.extend(plan.notes.iter().cloned());
 
-    // 3. One password prompt, every privileged step.
-    let (step_ok, outputs) = run_batch(app, &plan.steps, &work).await?;
+    // 1. Downloads. A product holds its slot until it is installed, so only a
+    //    few downloaded installers sit on disk at any time.
+    phase(app, "downloading", format!("{} product(s)", items.len()));
+    let client = download::client();
+    let permits = if req.vendor == SONNOX { 1 } else { settings.max_parallel_downloads.max(1) };
+    let sem = Arc::new(Semaphore::new(permits));
+    let failures: Arc<Mutex<Vec<Failure>>> = Arc::new(Mutex::new(Vec::new()));
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<Ready>(64);
+    let dl_dir = settings.download_dir.join(&req.vendor);
 
-    // 4. Record results per product.
-    let item_by_code: BTreeMap<&str, &Item> = items.iter().map(|i| (i.code.as_str(), i)).collect();
-    for job in &jobs {
-        let mine: Vec<(usize, &batch::Step)> =
-            plan.steps.iter().enumerate().filter(|(_, s)| s.product == job.code).collect();
-        let needs_follow_up = needs_follow_up_for(&plan.follow_ups, &job.code);
-        let all_ok = !mine.is_empty() && mine.iter().all(|(i, _)| step_ok[*i] == Some(true));
-        if all_ok || (mine.is_empty() && needs_follow_up) {
-            finished.succeeded.push(job.code.clone());
-            if job.vendor == AMPLE {
-                let it = item_by_code[job.code.as_str()];
-                let plugin_ok = job.plugin_pkg.is_some();
-                let lib_ok = job.library_zip.is_some() && !needs_follow_up;
-                ctx.update_state(|s| {
-                    let rec = s.ample_installed.entry(job.code.clone()).or_default();
-                    if plugin_ok {
-                        rec.plugin_version = it.plugin_version.clone();
-                    }
-                    if lib_ok {
-                        rec.library_file = it.library_file.clone();
-                    }
-                    rec.installed_at = Some(now());
-                })?;
+    for it in &items {
+        let (app, client, sem, failures, tx) = (app.clone(), client.clone(), sem.clone(), failures.clone(), tx.clone());
+        let cancel = ctx.cancel.clone();
+        let vendor = req.vendor.clone();
+        let it = it.clone();
+        let local = req.local_files.get(&it.code).cloned();
+        let dl_dir = dl_dir.clone();
+        tauri::async_runtime::spawn(async move {
+            let _permit = sem.acquire_owned().await.expect("semaphore open");
+            if cancel.load(Ordering::SeqCst) {
+                return;
             }
-            if settings.delete_after_install {
-                for f in [&job.plugin_pkg, &job.dsp_pkg, &job.library_zip].into_iter().flatten() {
-                    let _ = std::fs::remove_file(f);
+            let mut job = Job {
+                vendor: vendor.clone(),
+                code: it.code.clone(),
+                name: it.name.clone(),
+                plugin_pkg: local,
+                dsp_pkg: None,
+                library_zip: None,
+            };
+            if job.plugin_pkg.is_none() {
+                for r in &it.remotes {
+                    let emit = |state: &str, prog: Progress, message: Option<String>| {
+                        let _ = app.emit(
+                            "install-download",
+                            DownloadEvent { vendor: &vendor, code: &it.code, part: r.part, downloaded: prog.downloaded, total: prog.total, state, message },
+                        );
+                    };
+                    let zero = Progress { downloaded: 0, total: None };
+                    emit("downloading", zero, None);
+                    let dest = dl_dir.join(&r.file_name);
+                    let result = if vendor == SONNOX {
+                        crate::sonnox_web::download(&app, &r.url, &dest).await
+                    } else {
+                        download::download(&client, &r.url, &dest, cancel.clone(), |prog| emit("downloading", prog, None))
+                            .await
+                            .map_err(|e| e.to_string())
+                    };
+                    match result {
+                        Ok(path) => {
+                            emit("done", zero, None);
+                            match r.part {
+                                "plugin" => job.plugin_pkg = Some(path),
+                                "dsp" => job.dsp_pkg = Some(path),
+                                _ => job.library_zip = Some(path),
+                            }
+                        }
+                        Err(e) => {
+                            emit("failed", zero, Some(e.clone()));
+                            failures.lock().expect("failures").push(Failure {
+                                code: it.code.clone(),
+                                reason: format!("{} download failed: {e}", r.part),
+                            });
+                        }
+                    }
                 }
             }
+            if job.plugin_pkg.is_none() && job.dsp_pkg.is_none() && job.library_zip.is_none() {
+                return;
+            }
+            // Hand over for installing, and keep the slot until it is installed.
+            let (done, wait) = tokio::sync::oneshot::channel();
+            if tx.send(Ready { job, done }).await.is_ok() {
+                let _ = wait.await;
+            }
+        });
+    }
+    drop(tx);
+
+    // 2. Install each product as soon as it is ready, then free its disk space.
+    let mut session = RootSession::new(session_dir.clone());
+    let mut fatal: Option<String> = None;
+    let item_by_code: BTreeMap<String, Item> = items.iter().map(|i| (i.code.clone(), i.clone())).collect();
+    while let Some(Ready { job, done }) = rx.recv().await {
+        if fatal.is_some() || ctx.cancel.load(Ordering::SeqCst) {
+            let _ = done.send(());
+            continue;
+        }
+        phase(app, "preparing", format!("Preparing {}", job.name));
+        let work = session_dir.with_file_name(format!("job-{}", job.code));
+        let (vs_c, job_c, work_c, pre_c) = (vs.clone(), job.clone(), work.clone(), pre_existing.clone());
+        let names: Vec<(String, String)> = vec![(job.code.clone(), job.name.clone())];
+        let plan = tauri::async_runtime::spawn_blocking(move || {
+            let jobs = [job_c];
+            let mut plan = plan::plan_batch(&jobs, &vs_c, &pre_c, &work_c);
+            if jobs[0].vendor == AMPLE {
+                link_found_libraries(&jobs, &vs_c, &names, &mut plan);
+            }
+            plan
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        finished.notes.extend(plan.notes.iter().cloned());
+        let needs_follow_up = needs_follow_up_for(&plan.follow_ups, &job.code);
+
+        let result = if plan.steps.is_empty() {
+            Ok((Vec::new(), StepOutputs::new()))
         } else {
-            let failed: Vec<String> = mine
-                .iter()
-                .filter(|(i, _)| step_ok[*i] != Some(true))
-                .map(|(i, s)| with_output(&s.label, outputs.get(i)))
-                .collect();
-            let reason = if !failed.is_empty() {
-                format!("failed: {}", failed.join("; "))
-            } else {
-                plan.notes
-                    .iter()
-                    .find(|n| n.starts_with(&format!("{}:", job.name)))
-                    .cloned()
-                    .unwrap_or_else(|| "nothing could be prepared".into())
-            };
-            finished.failed.push(Failure { code: job.code.clone(), reason });
+            session.run_steps(app, &plan.steps).await
+        };
+        match result {
+            Err(e) => {
+                // Password cancelled or helper gone: nothing else can install.
+                finished.failed.push(Failure { code: job.code.clone(), reason: e.clone() });
+                fatal = Some(e);
+            }
+            Ok((ok, outputs)) => {
+                let all_ok = !plan.steps.is_empty() && ok.iter().all(|o| *o == Some(true));
+                if all_ok || (plan.steps.is_empty() && needs_follow_up) {
+                    finished.succeeded.push(job.code.clone());
+                    if job.vendor == AMPLE {
+                        let it = &item_by_code[&job.code];
+                        let lib_ok = job.library_zip.is_some() && !needs_follow_up;
+                        ctx.update_state(|s| {
+                            let rec = s.ample_installed.entry(job.code.clone()).or_default();
+                            if job.plugin_pkg.is_some() {
+                                rec.plugin_version = it.plugin_version.clone();
+                            }
+                            if lib_ok {
+                                rec.library_file = it.library_file.clone();
+                            }
+                            rec.installed_at = Some(now());
+                        })?;
+                    }
+                    // Free the space for the next downloads.
+                    if !settings.keep_installers && !req.local_files.contains_key(&job.code) {
+                        for f in [&job.plugin_pkg, &job.dsp_pkg, &job.library_zip].into_iter().flatten() {
+                            let _ = std::fs::remove_file(f);
+                        }
+                    }
+                } else {
+                    let failed: Vec<String> = plan
+                        .steps
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| ok.get(*i).copied().flatten() != Some(true))
+                        .map(|(i, s)| with_output(&s.label, outputs.get(&i)))
+                        .collect();
+                    let reason = if failed.is_empty() {
+                        plan.notes
+                            .iter()
+                            .find(|n| n.starts_with(&format!("{}:", job.name)))
+                            .cloned()
+                            .unwrap_or_else(|| "nothing could be prepared".into())
+                    } else {
+                        format!("failed: {}", failed.join("; "))
+                    };
+                    finished.failed.push(Failure { code: job.code.clone(), reason });
+                }
+            }
         }
-    }
 
-    // 5. Library installers that need you to click through.
-    for f in &plan.follow_ups {
-        let FollowUp::OpenLibraryInstaller { code, app: installer, library_dir } = f;
-        let _ = std::process::Command::new("/usr/bin/open").arg(installer).spawn();
-        finished.follow_ups.push(format!(
-            "{code}: the library installer opened. Choose {} as the location when it asks.",
-            library_dir.display()
-        ));
-    }
-
-    // Clean the scratch folder and unzip staging.
-    let _ = std::fs::remove_dir_all(&work);
-    for job in jobs.iter().filter(|j| j.library_zip.is_some()) {
-        if needs_follow_up_for(&plan.follow_ups, &job.code) {
-            continue; // the library installer app is still running from there
+        for f in &plan.follow_ups {
+            let FollowUp::OpenLibraryInstaller { code, app: installer, library_dir } = f;
+            let _ = std::process::Command::new("/usr/bin/open").arg(installer).spawn();
+            finished.follow_ups.push(format!(
+                "{code}: the library installer opened. Choose {} as the location when it asks.",
+                library_dir.display()
+            ));
         }
-        let staging_parent = plan::library_root(&vs, &job.code).join(plan::STAGING_DIR);
-        let _ = std::fs::remove_dir_all(staging_parent.join(&job.code));
-        let _ = std::fs::remove_dir(&staging_parent); // only if now empty
+        let _ = std::fs::remove_dir_all(&work);
+        if job.library_zip.is_some() && !needs_follow_up {
+            let staging_parent = plan::library_root(&vs, &job.code).join(plan::STAGING_DIR);
+            let _ = std::fs::remove_dir_all(staging_parent.join(&job.code));
+            let _ = std::fs::remove_dir(&staging_parent);
+        }
+        if !fatal.is_some() {
+            phase(app, "downloading", "Waiting for the next download");
+        }
+        let _ = done.send(());
+    }
+    session.finish();
+    let _ = std::fs::copy(pm_core::worker::log_path(&session_dir), ctx.paths.work.join("last-install.log"));
+    let _ = std::fs::remove_dir_all(&session_dir);
+
+    finished.failed.extend(failures.lock().expect("failures").drain(..));
+    if ctx.cancel.load(Ordering::SeqCst) {
+        finished.notes.push("Cancelled. Partly downloaded files are kept and resume next time.".into());
     }
     Ok(finished)
 }

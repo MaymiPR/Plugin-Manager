@@ -104,7 +104,7 @@ fn is_plugin_bundle(p: &Path) -> bool {
         && !p.components().any(|c| matches!(c, std::path::Component::ParentDir))
 }
 
-fn render_op(op: &Op) -> Result<String> {
+pub fn render_op(op: &Op) -> Result<String> {
     let q = sh_quote;
     Ok(match op {
         Op::InstallPkg { pkg, choices } => {
@@ -198,7 +198,7 @@ fn render_op(op: &Op) -> Result<String> {
 /// Moves $1 to the Trash of its drive, as Finder does: ~/.Trash on the
 /// startup disk, /Volumes/<drive>/.Trashes/<uid> elsewhere. Never overwrites
 /// something already in the Trash.
-const TRASH_FN: &str = r#"
+pub const TRASH_FN: &str = r#"
 trash_item() {
   src="$1"; user="$2"; home="$3"
   [ -e "$src" ] || return 0

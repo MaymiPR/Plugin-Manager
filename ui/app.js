@@ -877,7 +877,8 @@ listen("install-phase", (e) => {
   state.phaseText = PHASE_TEXT[phase] ?? phase;
   $("#progress-phase").textContent = `${state.phaseText}${detail ? " · " + detail : ""}`;
   updateInstallBar();
-  if (phase === "waiting_password" || phase === "installing") $("#cancel-btn").classList.add("hidden");
+  // Cancel stops further downloads; it is hidden only while a product is mid-install.
+  $("#cancel-btn").classList.toggle("hidden", phase === "waiting_password" || phase === "installing");
 });
 
 listen("install-download", (e) => followProgress(() => onDownload(e.payload)));
@@ -1046,7 +1047,7 @@ $$(".seg button").forEach((b) => b.addEventListener("click", () => showPane(b.da
 $("#open-settings").addEventListener("click", async () => {
   draft = structuredClone(await call("get_settings"));
   $("#dl-dir").textContent = draft.download_dir;
-  $("#delete-after").checked = draft.delete_after_install;
+  $("#keep-installers").checked = !!draft.keep_installers;
   $("#parallel").value = draft.max_parallel_downloads;
   pane = state.tab;
   showPane(state.tab, false); // the form is stale until filled; do not read it
@@ -1116,7 +1117,7 @@ $("#save-settings").addEventListener("click", async (e) => {
       return toast(`Choose at least one format for ${VENDOR_NAME[v] ?? v}.`, true);
     }
   }
-  draft.delete_after_install = $("#delete-after").checked;
+  draft.keep_installers = $("#keep-installers").checked;
   draft.max_parallel_downloads = Number($("#parallel").value) || 3;
   try {
     state.settings = await call("save_settings", { settings: draft });
