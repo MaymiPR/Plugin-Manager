@@ -31,7 +31,31 @@ fn main() {
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
-            app.manage(ctx::AppCtx::new(data_dir));
+            let ctx = ctx::AppCtx::new(data_dir);
+            // Leftovers from an interrupted batch: job folders, and the old
+            // library unpack folder older versions put on the library drive.
+            let work = ctx.paths.work.clone();
+            let roots: Vec<std::path::PathBuf> = ctx
+                .settings()
+                .vendors
+                .values()
+                .filter_map(|v| v.library_root.clone())
+                .chain(std::iter::once(pm_core::plan::DEFAULT_LIBRARY_ROOT.into()))
+                .collect();
+            std::thread::spawn(move || {
+                if let Ok(entries) = std::fs::read_dir(&work) {
+                    for e in entries.flatten() {
+                        let n = e.file_name().to_string_lossy().to_string();
+                        if n.starts_with("job-") || n.starts_with("session-") || n.starts_with("batch-") || n.starts_with("remove-") {
+                            let _ = std::fs::remove_dir_all(e.path());
+                        }
+                    }
+                }
+                for r in roots {
+                    let _ = std::fs::remove_dir_all(r.join(".plugin-manager-staging"));
+                }
+            });
+            app.manage(ctx);
             // Ask for external-drive access at launch, not mid-install.
             std::thread::spawn(pm_core::library::touch_drives);
             Ok(())

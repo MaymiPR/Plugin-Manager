@@ -19,8 +19,14 @@ use crate::{Error, Format, Result};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Op {
-    /// Run a vendor package, optionally with format choices applied.
-    InstallPkg { pkg: PathBuf, choices: Option<PathBuf> },
+    /// Run a vendor package, optionally with format choices applied, onto a
+    /// drive (`/` or `/Volumes/<drive>`; default `/`).
+    InstallPkg {
+        pkg: PathBuf,
+        choices: Option<PathBuf>,
+        #[serde(default)]
+        target: Option<PathBuf>,
+    },
     /// Copy a plugin bundle into a folder, replacing an older copy.
     CopyBundle { src: PathBuf, dest_dir: PathBuf, owner: Option<String> },
     /// Remove a plugin bundle the vendor package forced in but the user did not want.
@@ -36,6 +42,23 @@ pub enum Op {
     Delete { path: PathBuf },
     /// Forget macOS install records whose id starts with `prefix` (e.g. "com.amplesound.ACX.").
     ForgetReceipts { prefix: String },
+}
+
+/// `/` or a drive `/Volumes/<name>`: the only valid `installer -target` values.
+pub fn is_install_target(p: &Path) -> bool {
+    if p == Path::new("/") {
+        return true;
+    }
+    let parts: Vec<_> = p.components().collect();
+    parts.len() == 3 && p.starts_with("/Volumes") && !p.components().any(|c| matches!(c, std::path::Component::ParentDir))
+}
+
+/// The drive a path is on, as an `installer -target` value.
+pub fn volume_of(p: &Path) -> PathBuf {
+    match p.strip_prefix("/Volumes").ok().and_then(|r| r.components().next()) {
+        Some(v) => Path::new("/Volumes").join(v),
+        None => PathBuf::from("/"),
+    }
 }
 
 /// A sample library folder name: `ACX_Library`, `ACDD_Library_202609`
@@ -107,12 +130,16 @@ fn is_plugin_bundle(p: &Path) -> bool {
 pub fn render_op(op: &Op) -> Result<String> {
     let q = sh_quote;
     Ok(match op {
-        Op::InstallPkg { pkg, choices } => {
+        Op::InstallPkg { pkg, choices, target } => {
             let mut cmd = format!("/usr/sbin/installer -pkg {}", q(pkg));
             if let Some(c) = choices {
                 cmd.push_str(&format!(" -applyChoiceChangesXML {}", q(c)));
             }
-            cmd.push_str(" -target /");
+            match target {
+                None => cmd.push_str(" -target /"),
+                Some(t) if is_install_target(t) => cmd.push_str(&format!(" -target {}", q(t))),
+                Some(t) => return Err(Error::Invalid(format!("not a drive: {}", t.display()))),
+            }
             cmd
         }
         Op::CopyBundle { src, dest_dir, owner } => {
@@ -356,6 +383,7 @@ mod tests {
                 op: Op::InstallPkg {
                     pkg: "/tmp/dl/ACX.pkg".into(),
                     choices: Some("/tmp/dl/ACX.choices.xml".into()),
+                    target: None,
                 },
             },
             Step {
@@ -385,6 +413,21 @@ mod tests {
         let outs = step_outputs("@@STEP 0 BEGIN\n@@STEP 0 OK\n@@STEP 1 BEGIN\nrm: /Volumes/X/A_Library: Operation not permitted\n@@STEP 1 FAIL 1\n@@DONE 1\n");
         assert_eq!(outs.get(&1).map(String::as_str), Some("rm: /Volumes/X/A_Library: Operation not permitted"));
         assert!(!outs.contains_key(&0));
+    }
+
+    #[test]
+    fn install_targets() {
+        assert!(is_install_target(Path::new("/")));
+        assert!(is_install_target(Path::new("/Volumes/Music SSD")));
+        assert!(!is_install_target(Path::new("/Volumes")));
+        assert!(!is_install_target(Path::new("/Volumes/Music SSD/Ample")));
+        assert!(!is_install_target(Path::new("/Users/me")));
+        assert_eq!(volume_of(Path::new("/Volumes/Music SSD/Ample Libs")), PathBuf::from("/Volumes/Music SSD"));
+        assert_eq!(volume_of(Path::new("/Users/Shared/Ample")), PathBuf::from("/"));
+        let op = Op::InstallPkg { pkg: "/w/AGM_Library_Installer.pkg".into(), choices: None, target: Some("/Volumes/Music SSD".into()) };
+        assert!(render_op(&op).unwrap().ends_with("-target '/Volumes/Music SSD'"));
+        let bad = Op::InstallPkg { pkg: "/w/x.pkg".into(), choices: None, target: Some("/Users".into()) };
+        assert!(render_op(&bad).is_err());
     }
 
     #[test]

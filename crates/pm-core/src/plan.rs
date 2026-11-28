@@ -29,7 +29,6 @@ const AMPLE_FALLBACK_CHOICES: [&str; 5] = [
 ];
 
 pub const DEFAULT_LIBRARY_ROOT: &str = "/Users/Shared/Ample Sound Libraries";
-pub const STAGING_DIR: &str = ".plugin-manager-staging";
 
 /// Folder a product's library goes into (its own `XXX_Library` folder is created inside).
 pub fn library_root(vs: &VendorSettings, code: &str) -> PathBuf {
@@ -47,6 +46,12 @@ pub struct Job {
     /// Sonnox: the separate Pro Tools HDX (AAX DSP) installer.
     pub dsp_pkg: Option<PathBuf>,
     pub library_zip: Option<PathBuf>,
+    /// The downloads are the user's own files (Install from file): copy, never move or delete.
+    #[serde(default)]
+    pub user_files: bool,
+    /// Delete a library zip as soon as it is unpacked (saves disk space).
+    #[serde(default)]
+    pub delete_unpacked_zips: bool,
 }
 
 /// Something that needs the user after the batch (cannot be done silently).
@@ -56,11 +61,51 @@ pub enum FollowUp {
     OpenLibraryInstaller { code: String, app: PathBuf, library_dir: PathBuf },
 }
 
+/// A library installed by Ample's own package: once it succeeds, find it on
+/// the drive and point the plugin at it (done as the user, no password).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkAfter {
+    pub code: String,
+    pub name: String,
+    pub drive: PathBuf,
+}
+
 #[derive(Debug, Default)]
 pub struct Plan {
     pub steps: Vec<Step>,
     pub follow_ups: Vec<FollowUp>,
     pub notes: Vec<String>,
+    pub link_after: Vec<LinkAfter>,
+}
+
+/// Put an installer where the administrator helper can read it. macOS does
+/// not let it read your Downloads folder or external drives, but it can read
+/// the app's own working folder. Same-disk moves are instant; your own files
+/// (Install from file) are copied, never moved.
+pub fn stage_for_root(file: &Path, work: &Path, copy: bool) -> Result<PathBuf> {
+    if file.starts_with(work) {
+        return Ok(file.to_path_buf());
+    }
+    std::fs::create_dir_all(work).at(work)?;
+    let dest = work.join(file.file_name().ok_or_else(|| Error::Invalid(format!("bad file {}", file.display())))?);
+    if dest.exists() {
+        let _ = if dest.is_dir() { std::fs::remove_dir_all(&dest) } else { std::fs::remove_file(&dest) };
+    }
+    if !copy && std::fs::rename(file, &dest).is_ok() {
+        return Ok(dest);
+    }
+    // Different disk, a bundle-style .pkg folder, or a file to keep: copy.
+    let out = Command::new("/usr/bin/ditto").arg(file).arg(&dest).output().at("/usr/bin/ditto")?;
+    if !out.status.success() {
+        return Err(Error::Command {
+            cmd: "ditto".into(),
+            detail: String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        });
+    }
+    if !copy {
+        let _ = std::fs::remove_file(file);
+    }
+    Ok(dest)
 }
 
 fn owner_for(dir: &Path) -> Option<String> {
@@ -92,14 +137,15 @@ pub fn extract_zip(zip: &Path, dest: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The .pkg to run for a download (unzipping or mounting it if needed).
-fn package_for(download: &Path, work: &Path, tag: &str) -> Result<PathBuf> {
+/// The .pkg to run for a download (unzipping or mounting it if needed),
+/// always inside `work` so the administrator helper can read it.
+fn package_for(download: &Path, work: &Path, tag: &str, user_file: bool) -> Result<PathBuf> {
     let ext = download
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default();
     match ext.as_str() {
-        "pkg" | "mpkg" => Ok(download.to_path_buf()),
+        "pkg" | "mpkg" => stage_for_root(download, work, user_file),
         "zip" => {
             let dir = work.join(format!("{tag}-unzipped"));
             extract_zip(download, &dir)?;
@@ -126,7 +172,7 @@ pub fn plan_package(
     plan: &mut Plan,
 ) -> Result<()> {
     std::fs::create_dir_all(work).at(work)?;
-    let pkg_path = package_for(download, work, tag)?;
+    let pkg_path = package_for(download, work, tag, job.user_files)?;
     let info = pkg::show_choices(&pkg_path).unwrap_or_else(|_| {
         if job.vendor == AMPLE {
             ChoiceInfo {
@@ -176,7 +222,7 @@ pub fn plan_package_steps(
     plan.steps.push(Step {
         label: format!("{}: install", job.name),
         product: job.code.clone(),
-        op: Op::InstallPkg { pkg: pkg_path.to_path_buf(), choices: choices_path },
+        op: Op::InstallPkg { pkg: pkg_path.to_path_buf(), choices: choices_path, target: None },
     });
 
     if !standard {
@@ -213,45 +259,51 @@ pub fn plan_package_steps(
     Ok(())
 }
 
-/// Library steps for one Ample product. Unzips first (as the user).
+/// Library steps for one Ample product. Unzips into `work` first (as the user).
+///
+/// Ample's library zips hold a package that installs into
+/// `Applications/Ample Sound/<CODE>/` on the drive you choose, like picking a
+/// disk in Ample's installer. The drive comes from the library folder setting.
 pub fn plan_library(job: &Job, zip: &Path, vs: &VendorSettings, work: &Path, plan: &mut Plan) -> Result<()> {
     let code = &job.code;
     let root = library_root(vs, code);
     library::validate_library_path(&root)?;
+    let drive = crate::batch::volume_of(&root);
 
-    // Unzip next to the destination when possible so the final move is instant.
-    let staging_parent = if std::fs::create_dir_all(&root).is_ok() {
-        root.join(STAGING_DIR)
-    } else {
-        work.to_path_buf()
-    };
-    let staging = staging_parent.join(code);
+    let staging = work.join(format!("{code}-library"));
     extract_zip(zip, &staging)?;
+    if job.delete_unpacked_zips && !job.user_files {
+        let _ = std::fs::remove_file(zip);
+    }
 
     match library::inspect_extracted(&staging) {
-        Some(LibraryPayload::Folder(folder)) => {
-            let name = folder.file_name().expect("folder has a name").to_owned();
+        Some(LibraryPayload::Pkg(p)) => {
             plan.steps.push(Step {
-                label: format!("{}: move library into {}", job.name, root.display()),
+                label: format!("{}: install library on {}", job.name, drive_label(&drive)),
                 product: code.clone(),
-                op: Op::MoveLibrary { src: folder, dest_parent: root.clone(), owner: std::env::var("USER").ok() },
+                op: Op::InstallPkg { pkg: p, choices: None, target: Some(drive.clone()) },
             });
+            plan.link_after.push(LinkAfter { code: code.clone(), name: job.name.clone(), drive });
+        }
+        Some(LibraryPayload::Folder(folder)) => {
+            // A ready folder: move it as the user (the app may write to your
+            // drives; the helper may not), then point the plugin at it.
+            std::fs::create_dir_all(&root).at(&root)?;
+            let dest = root.join(folder.file_name().expect("folder has a name"));
+            if dest.exists() {
+                std::fs::remove_dir_all(&dest).at(&dest)?;
+            }
+            if std::fs::rename(&folder, &dest).is_err() {
+                let out = Command::new("/usr/bin/ditto").arg(&folder).arg(&dest).output().at("/usr/bin/ditto")?;
+                if !out.status.success() {
+                    return Err(Error::Invalid(format!("could not copy the library to {}", root.display())));
+                }
+            }
             plan.steps.push(Step {
                 label: format!("{}: point plugin at library", job.name),
                 product: code.clone(),
-                op: Op::SetInstDir { plist: ample::inst_plist_path(code), dir: root.join(name) },
+                op: Op::SetInstDir { plist: ample::inst_plist_path(code), dir: dest },
             });
-        }
-        Some(LibraryPayload::Pkg(p)) => {
-            plan.steps.push(Step {
-                label: format!("{}: install library", job.name),
-                product: code.clone(),
-                op: Op::InstallPkg { pkg: p, choices: None },
-            });
-            plan.notes.push(format!(
-                "{}: the library comes as a package, so it installs where Ample's package puts it.",
-                job.name
-            ));
         }
         Some(LibraryPayload::App(app)) => plan.follow_ups.push(FollowUp::OpenLibraryInstaller {
             code: code.clone(),
@@ -267,6 +319,29 @@ pub fn plan_library(job: &Job, zip: &Path, vs: &VendorSettings, work: &Path, pla
         }
     }
     Ok(())
+}
+
+fn drive_label(drive: &Path) -> String {
+    if drive == Path::new("/") {
+        "this Mac".into()
+    } else {
+        drive.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+    }
+}
+
+/// After a library package installed: find it on the drive and point the
+/// plugin at it. Runs as the user.
+pub fn link_installed_library(l: &LinkAfter) -> Result<PathBuf> {
+    let base = l.drive.join("Applications/Ample Sound").join(&l.code);
+    let products = [(l.code.clone(), l.name.clone())];
+    let found = library::search_libraries(&[base.clone(), l.drive.join("Applications/Ample Sound")], &products);
+    let dir = found
+        .found
+        .get(&l.code)
+        .and_then(|v| v.first().cloned())
+        .ok_or_else(|| Error::Invalid(format!("installed, but no library folder found in {}", base.display())))?;
+    library::link_library(&ample::inst_plist_path(&l.code), &dir)?;
+    Ok(dir)
 }
 
 /// Plan a whole batch: all plugins first (they create the configs the library
@@ -305,6 +380,26 @@ pub fn plan_batch(jobs: &[Job], vs: &VendorSettings, pre_existing: &BTreeSet<Pat
 mod tests {
     use super::*;
 
+    #[test]
+    fn stages_installers_for_the_helper() {
+        let t = tempfile::tempdir().unwrap();
+        let dl = t.path().join("Downloads/AGM.pkg");
+        std::fs::create_dir_all(dl.parent().unwrap()).unwrap();
+        std::fs::write(&dl, b"pkg").unwrap();
+        let work = t.path().join("work");
+        // Downloads are moved.
+        let staged = stage_for_root(&dl, &work, false).unwrap();
+        assert_eq!(staged, work.join("AGM.pkg"));
+        assert!(!dl.exists() && staged.exists());
+        // Your own files are copied (needs ditto, i.e. macOS).
+        if Path::new("/usr/bin/ditto").exists() {
+            let mine = t.path().join("Mine.pkg");
+            std::fs::write(&mine, b"x").unwrap();
+            stage_for_root(&mine, &work, true).unwrap();
+            assert!(mine.exists());
+        }
+    }
+
     fn job(vendor: &str, code: &str) -> Job {
         Job {
             vendor: vendor.into(),
@@ -313,6 +408,8 @@ mod tests {
             plugin_pkg: None,
             dsp_pkg: None,
             library_zip: None,
+            user_files: false,
+            delete_unpacked_zips: false,
         }
     }
 
@@ -383,7 +480,7 @@ mod tests {
         )
         .unwrap();
         // No choices file when the package has no choices.
-        assert!(matches!(&plan.steps[0].op, Op::InstallPkg { choices: None, .. }));
+        assert!(matches!(&plan.steps[0].op, Op::InstallPkg { choices: None, target: None, .. }));
         // VST3 copied to the custom folder.
         assert!(plan.steps.iter().any(|s| matches!(&s.op,
             Op::CopyBundle { dest_dir, .. } if dest_dir == Path::new("/Volumes/Plugins/VST3"))));

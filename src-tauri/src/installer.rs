@@ -348,6 +348,7 @@ async fn run(app: &AppHandle, req: InstallRequest) -> Result<Finished, String> {
         let vendor = req.vendor.clone();
         let it = it.clone();
         let local = req.local_files.get(&it.code).cloned();
+        let keep = settings.keep_installers;
         let dl_dir = dl_dir.clone();
         tauri::async_runtime::spawn(async move {
             let _permit = sem.acquire_owned().await.expect("semaphore open");
@@ -358,6 +359,9 @@ async fn run(app: &AppHandle, req: InstallRequest) -> Result<Finished, String> {
                 vendor: vendor.clone(),
                 code: it.code.clone(),
                 name: it.name.clone(),
+                // Your own file, or "keep installers" on: copy, never move or delete.
+                user_files: local.is_some() || keep,
+                delete_unpacked_zips: !keep,
                 plugin_pkg: local,
                 dsp_pkg: None,
                 library_zip: None,
@@ -452,6 +456,15 @@ async fn run(app: &AppHandle, req: InstallRequest) -> Result<Finished, String> {
                 let all_ok = !plan.steps.is_empty() && ok.iter().all(|o| *o == Some(true));
                 if all_ok || (plan.steps.is_empty() && needs_follow_up) {
                     finished.succeeded.push(job.code.clone());
+                    // Libraries installed by Ample's package: point the plugin at them.
+                    for l in &plan.link_after {
+                        let l = l.clone();
+                        match tauri::async_runtime::spawn_blocking(move || plan::link_installed_library(&l)).await {
+                            Ok(Ok(dir)) => finished.notes.push(format!("{}: library at {}", job.name, dir.display())),
+                            Ok(Err(e)) => finished.notes.push(format!("{}: {e}", job.name)),
+                            Err(e) => finished.notes.push(format!("{}: {e}", job.name)),
+                        }
+                    }
                     if job.vendor == AMPLE {
                         let it = &item_by_code[&job.code];
                         let lib_ok = job.library_zip.is_some() && !needs_follow_up;
@@ -502,11 +515,11 @@ async fn run(app: &AppHandle, req: InstallRequest) -> Result<Finished, String> {
                 library_dir.display()
             ));
         }
-        let _ = std::fs::remove_dir_all(&work);
-        if job.library_zip.is_some() && !needs_follow_up {
-            let staging_parent = plan::library_root(&vs, &job.code).join(plan::STAGING_DIR);
-            let _ = std::fs::remove_dir_all(staging_parent.join(&job.code));
-            let _ = std::fs::remove_dir(&staging_parent);
+        // The job folder holds the staged installers and unpacked library
+        // package: removing it frees that space (kept if an installer app is
+        // still running from it).
+        if !needs_follow_up {
+            let _ = std::fs::remove_dir_all(&work);
         }
         if !fatal.is_some() {
             phase(app, "downloading", "Waiting for the next download");
