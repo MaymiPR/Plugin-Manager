@@ -1,0 +1,29 @@
+[[set]]
+identifier = "main-window"
+description = "Commands the app's own UI may call."
+permissions = [
+  "allow-get-overview",
+  "allow-get-settings",
+  "allow-save-settings",
+  "allow-check-library-path",
+  "allow-ample-sign-in",
+  "allow-ample-refresh",
+  "allow-ample-import-html",
+  "allow-ample-sign-out",
+  "allow-install",
+  "allow-cancel-install",
+  "allow-ample-mark-library-current",
+  "allow-last-install-log",
+  "allow-sonnox-refresh",
+  "allow-ample-link-library",
+  "allow-uninstall-preview",
+  "allow-uninstall",
+  "allow-measure-sizes",
+  "allow-remote-sizes",
+  "allow-ample-open-activation",
+  "allow-sonnox-sign-in",
+  "allow-drive-report",
+  "allow-open-privacy-settings",
+  "allow-sonnox-assign",
+  "allow-sonnox-aliases",
+]

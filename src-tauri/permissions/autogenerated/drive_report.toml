@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-drive-report"
+description = "Enables the drive_report command without any pre-configured scope."
+commands.allow = ["drive_report"]
+
+[[permission]]
+identifier = "deny-drive-report"
+description = "Denies the drive_report command without any pre-configured scope."
+commands.deny = ["drive_report"]

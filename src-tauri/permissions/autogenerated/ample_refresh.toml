@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ample-refresh"
+description = "Enables the ample_refresh command without any pre-configured scope."
+commands.allow = ["ample_refresh"]
+
+[[permission]]
+identifier = "deny-ample-refresh"
+description = "Denies the ample_refresh command without any pre-configured scope."
+commands.deny = ["ample_refresh"]

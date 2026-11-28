@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sonnox-sign-in"
+description = "Enables the sonnox_sign_in command without any pre-configured scope."
+commands.allow = ["sonnox_sign_in"]
+
+[[permission]]
+identifier = "deny-sonnox-sign-in"
+description = "Denies the sonnox_sign_in command without any pre-configured scope."
+commands.deny = ["sonnox_sign_in"]

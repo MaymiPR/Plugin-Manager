@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plugin Manager</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>Plugin Manager</span>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="ample" role="tab">Ample Sound <span class="count" id="count-ample"></span></button>
+      <button class="tab" data-tab="sonnox" role="tab">Sonnox <span class="count" id="count-sonnox"></span></button>
+    </nav>
+    <button id="open-settings" class="ghost" title="Settings (⌘,)">Settings</button>
+  </header>
+
+  <main>
+    <!-- Ample Sound -->
+    <section id="tab-ample" class="panel">
+      <div class="account-bar">
+        <div id="ample-info" class="muted">Not signed in</div>
+        <div class="actions">
+          <button id="ample-refresh" title="⌘R">Check for updates</button>
+          <div class="menu">
+            <button class="icon-btn" data-menu aria-label="More actions" title="More">&#8943;</button>
+            <div class="menu-pop hidden">
+              <button id="ample-activation">Open Activation Manager</button>
+              <button id="ample-import" title="Use a page saved with File &gt; Save Page As">Import saved account page</button>
+              <hr>
+              <button id="ample-signin">Sign in</button>
+              <button id="ample-signout" class="hidden">Sign out</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="ample-blocked" class="notice warn hidden"></div>
+
+      <div id="ample-empty" class="empty hidden">
+        <h2>Connect your MyAmpleSound account</h2>
+        <p>Sign in once in the window that opens. The app reads your installers and updates from your account page; your password stays on amplesound.net.</p>
+        <button id="ample-signin-big" class="primary">Sign in to Ample Sound</button>
+      </div>
+
+      <div id="ample-content">
+        <div class="toolbar">
+          <div class="filters" data-vendor="ample">
+            <button class="chip active" data-filter="all">All</button>
+            <button class="chip" data-filter="action">Needs action</button>
+            <button class="chip" data-filter="installed">Installed</button>
+            <button class="chip" data-filter="missing">Not installed</button>
+          </div>
+          <div class="toolbar-right">
+            <span id="ample-summary" class="muted"></span>
+            <input type="search" class="search" data-vendor="ample" placeholder="Search  ⌘F" aria-label="Search instruments">
+          </div>
+        </div>
+        <div class="table-wrap">
+        <table class="products">
+          <thead>
+            <tr>
+              <th class="sel"><input type="checkbox" class="select-all" data-vendor="ample" aria-label="Select all"></th>
+              <th>Instrument</th>
+              <th>Installed</th>
+              <th>Latest</th>
+              <th>Plugin</th>
+              <th>Library</th>
+              <th>Size</th>
+              <th>Released</th>
+            </tr>
+          </thead>
+          <tbody id="ample-rows"></tbody>
+        </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sonnox -->
+    <section id="tab-sonnox" class="panel hidden">
+      <div class="account-bar">
+        <div id="sonnox-info" class="muted">Licences are managed in iLok License Manager.</div>
+        <div class="actions">
+          <button id="sonnox-refresh" title="⌘R">Check for updates</button>
+          <div class="menu">
+            <button class="icon-btn" data-menu aria-label="More actions" title="More">&#8943;</button>
+            <div class="menu-pop hidden">
+              <button id="sonnox-signin" title="Sign in to sonnox.com so the app can download installers">Sign in to sonnox.com</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <div class="filters" data-vendor="sonnox">
+          <button class="chip active" data-filter="all">All</button>
+          <button class="chip" data-filter="action">Needs action</button>
+          <button class="chip" data-filter="installed">Installed</button>
+          <button class="chip" data-filter="missing">Not installed</button>
+        </div>
+        <div class="toolbar-right">
+          <span id="sonnox-summary" class="muted"></span>
+          <input type="search" class="search" data-vendor="sonnox" placeholder="Search  ⌘F" aria-label="Search plugins">
+        </div>
+      </div>
+      <div class="table-wrap">
+      <table class="products">
+        <thead>
+          <tr>
+            <th class="sel"><input type="checkbox" class="select-all" data-vendor="sonnox" aria-label="Select all"></th>
+            <th>Plugin</th>
+            <th>Installed</th>
+            <th>Latest</th>
+            <th>Status</th>
+            <th>Size</th>
+            <th>Released</th>
+          </tr>
+        </thead>
+        <tbody id="sonnox-rows"></tbody>
+      </table>
+      </div>
+      <p class="hint">Sonnox plugins need a licence in iLok License Manager. Installing a plugin you don't own gives you a trial or a "no licence" message in your DAW.</p>
+    </section>
+  </main>
+
+  <!-- Install bar -->
+  <footer id="install-bar" class="install-bar hidden">
+    <div class="bar-left">
+      <button id="bar-progress" class="progress-pill hidden"></button>
+      <span id="selected-count"></span>
+      <button id="select-needed" class="text-btn">Select needed</button>
+      <button id="clear-selection" class="text-btn">Clear</button>
+    </div>
+    <div class="bar-mid">
+      <label class="pill"><input type="checkbox" id="inc-plugins" checked> Plugins</label>
+      <label class="pill" id="inc-libraries-wrap"><input type="checkbox" id="inc-libraries" checked> Libraries</label>
+      <span id="formats-hint" class="muted small"></span>
+    </div>
+    <div class="bar-right">
+      <button id="uninstall-btn" class="danger-text">Uninstall</button>
+      <button id="install-btn" class="primary">Install / Update</button>
+    </div>
+  </footer>
+
+  <!-- Progress -->
+  <aside id="progress" class="drawer hidden" aria-live="polite">
+    <div class="drawer-head">
+      <strong id="progress-title">Installing</strong>
+      <span id="progress-phase" class="muted"></span>
+      <span class="spacer"></span>
+      <button id="cancel-btn" class="ghost">Cancel</button>
+      <button id="hide-progress" class="ghost" title="Keep working in the background">Hide</button>
+      <button id="close-progress" class="ghost hidden">Close</button>
+    </div>
+    <div id="downloads"></div>
+    <ol id="steps"></ol>
+    <div id="results"></div>
+  </aside>
+
+  <!-- Settings -->
+  <dialog id="settings">
+    <form method="dialog" id="settings-form">
+      <div class="dialog-head">
+        <h2>Settings</h2>
+        <div class="seg" role="tablist">
+          <button type="button" data-pane="ample" class="active">Ample Sound</button>
+          <button type="button" data-pane="sonnox">Sonnox</button>
+          <button type="button" data-pane="general">General</button>
+        </div>
+      </div>
+
+      <div id="vendor-pane">
+        <fieldset>
+          <legend>Formats to install</legend>
+          <div class="row">
+            <label><input type="checkbox" name="fmt" value="au"> AU</label>
+            <label><input type="checkbox" name="fmt" value="vst3"> VST3</label>
+            <label><input type="checkbox" name="fmt" value="vst2"> VST2</label>
+            <label><input type="checkbox" name="fmt" value="aax"> AAX</label>
+          </div>
+          <div class="only-ample">
+            <label><input type="checkbox" id="standalone"> Ample standalone app (Rectangles)</label>
+            <p class="hint">Ample's installer always adds VST3. If VST3 is unticked, the app removes it again after installing, unless you already had it.</p>
+          </div>
+          <div class="only-sonnox">
+            <label><input type="checkbox" id="aax-dsp"> Pro Tools HDX versions (AAX DSP)</label>
+            <label><input type="checkbox" id="show-legacy"> Show discontinued plugins</label>
+          </div>
+        </fieldset>
+
+        <fieldset class="only-sonnox">
+          <legend>Plugins you assigned</legend>
+          <ul id="alias-list" class="dirlist"></ul>
+          <p class="hint">Unrecognised plugins you filed under a product with "Part of…". Remove one to undo.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Where plugins go</legend>
+          <label><input type="radio" name="scope" value="system"> System folders (/Library/Audio/Plug-Ins), recommended</label>
+          <label><input type="radio" name="scope" value="user"> My user folders (~/Library/Audio/Plug-Ins)</label>
+          <label><input type="radio" name="scope" value="custom"> Custom folders</label>
+          <div id="custom-dirs" class="indent hidden"></div>
+          <p class="hint" id="scope-warning"></p>
+        </fieldset>
+
+        <fieldset class="only-ample">
+          <legend>Sample libraries</legend>
+          <div class="sublabel">New libraries go in</div>
+          <div class="pathrow">
+            <span id="lib-root" class="path"></span>
+            <button type="button" id="pick-lib-root" class="ghost">Choose</button>
+          </div>
+          <p class="hint" id="lib-root-error"></p>
+          <div class="sublabel">Also look for installed libraries in</div>
+          <ul id="search-dirs" class="dirlist"></ul>
+          <button type="button" id="add-search-dir" class="ghost">Add folder</button>
+          <p class="hint">Connected drives are searched automatically. Add a folder here if your libraries are deeper than four folders down. Ample Sound only supports plain English letters, numbers and spaces in library paths.</p>
+        </fieldset>
+      </div>
+
+      <div id="general-pane" class="hidden">
+        <fieldset>
+          <legend>Downloads</legend>
+          <div class="pathrow">
+            <span id="dl-dir" class="path"></span>
+            <button type="button" id="pick-dl-dir" class="ghost">Choose</button>
+          </div>
+          <label><input type="checkbox" id="delete-after"> Delete installers after a successful install</label>
+          <label>Downloads at once <input type="number" id="parallel" min="1" max="8" class="num"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Drive access</legend>
+          <p class="hint">See which drives Plugin Manager can read, and where it finds libraries.</p>
+          <button type="button" id="settings-drives" class="ghost">Check drive access</button>
+        </fieldset>
+      </div>
+
+      <div class="dialog-actions">
+        <button value="cancel" class="ghost">Cancel</button>
+        <button id="save-settings" value="default" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Uninstall confirmation -->
+  <dialog id="uninstall-dlg">
+    <form method="dialog">
+      <h2 id="un-title">Uninstall</h2>
+      <div id="un-summary" class="muted">Finding installed files...</div>
+      <label class="only-ample-un"><input type="checkbox" id="un-libraries"> Also remove the sample libraries</label>
+      <fieldset>
+        <legend>How</legend>
+        <label><input type="radio" name="un-mode" value="trash" checked> Move to the Trash (you can still undo it from Finder)</label>
+        <label><input type="radio" name="un-mode" value="delete"> Delete permanently (frees the space right away; cannot be undone)</label>
+      </fieldset>
+      <details>
+        <summary>What will be removed</summary>
+        <ul id="un-items" class="itemlist"></ul>
+      </details>
+      <p class="hint">Activation Manager and your licences are kept. Your Mac password is asked once.</p>
+      <div class="dialog-actions">
+        <button value="cancel" class="ghost">Cancel</button>
+        <button id="un-confirm" value="default" class="danger" disabled>Remove</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Drive access report -->
+  <dialog id="drives-dlg">
+    <form method="dialog">
+      <h2>Drive access</h2>
+      <p class="hint">Plugin Manager needs to read your drives to find, install and remove sample libraries.</p>
+      <table class="products compact">
+        <thead><tr><th>Location</th><th>Access</th><th>Libraries found</th></tr></thead>
+        <tbody id="drives-rows"><tr><td colspan="3" class="muted">Checking...</td></tr></tbody>
+      </table>
+      <div id="drives-details"></div>
+      <div id="drives-help" class="notice warn hidden">
+        macOS is blocking access. Open <strong>System Settings &gt; Privacy &amp; Security &gt; Files and Folders</strong>,
+        find <strong>Plugin Manager</strong> and turn on <strong>Removable Volumes</strong>. If Plugin Manager is not listed,
+        quit it and open it again: it asks when it starts. After rebuilding the app, macOS may ask again.
+      </div>
+      <div class="dialog-actions">
+        <button type="button" id="open-privacy" class="ghost">Open Privacy Settings</button>
+        <button type="button" id="drives-recheck" class="ghost">Check again</button>
+        <button type="button" id="drives-copy" class="ghost">Copy report</button>
+        <button value="close" class="primary">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>

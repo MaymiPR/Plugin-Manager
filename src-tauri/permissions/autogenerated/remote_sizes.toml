@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-remote-sizes"
+description = "Enables the remote_sizes command without any pre-configured scope."
+commands.allow = ["remote_sizes"]
+
+[[permission]]
+identifier = "deny-remote-sizes"
+description = "Denies the remote_sizes command without any pre-configured scope."
+commands.deny = ["remote_sizes"]

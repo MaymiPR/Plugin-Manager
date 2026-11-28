@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/remote-schema.json",
+  "identifier": "ample-remote",
+  "description": "The Ample Sound sign-in window shows amplesound.net. It may only hand the account page back to the app.",
+  "windows": ["ample-login"],
+  "remote": {
+    "urls": ["https://www.amplesound.net/*", "https://amplesound.net/*"]
+  },
+  "permissions": ["allow-ample-page-captured", "allow-ample-needs-login"]
+}

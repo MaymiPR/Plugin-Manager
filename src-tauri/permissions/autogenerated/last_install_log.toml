@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-last-install-log"
+description = "Enables the last_install_log command without any pre-configured scope."
+commands.allow = ["last_install_log"]
+
+[[permission]]
+identifier = "deny-last-install-log"
+description = "Denies the last_install_log command without any pre-configured scope."
+commands.deny = ["last_install_log"]

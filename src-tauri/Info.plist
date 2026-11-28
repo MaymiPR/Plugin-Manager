@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Tauri merges these into the app's Info.plist. macOS only asks for a
+       permission (and lists the app in System Settings) when the matching
+       reason text is present; without it access is silently refused. -->
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>Plugin Manager looks for, installs and removes your sample libraries on external drives.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>Plugin Manager saves plugin and library installers in your Downloads folder.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>Plugin Manager looks for sample libraries you keep in Documents.</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>Plugin Manager looks for sample libraries you keep on the Desktop.</string>
+</dict>
+</plist>

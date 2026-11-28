@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sonnox-aliases"
+description = "Enables the sonnox_aliases command without any pre-configured scope."
+commands.allow = ["sonnox_aliases"]
+
+[[permission]]
+identifier = "deny-sonnox-aliases"
+description = "Denies the sonnox_aliases command without any pre-configured scope."
+commands.deny = ["sonnox_aliases"]

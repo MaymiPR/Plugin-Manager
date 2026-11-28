@@ -1,0 +1,20 @@
+[package]
+name = "plugin-manager"
+version.workspace = true
+edition.workspace = true
+description = "Install and update Ample Sound and Sonnox plugins on macOS"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+pm-core = { path = "../crates/pm-core" }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+dirs.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock"] }

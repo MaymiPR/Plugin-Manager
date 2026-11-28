@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-measure-sizes"
+description = "Enables the measure_sizes command without any pre-configured scope."
+commands.allow = ["measure_sizes"]
+
+[[permission]]
+identifier = "deny-measure-sizes"
+description = "Denies the measure_sizes command without any pre-configured scope."
+commands.deny = ["measure_sizes"]

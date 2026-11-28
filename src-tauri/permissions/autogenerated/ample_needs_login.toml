@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ample-needs-login"
+description = "Enables the ample_needs_login command without any pre-configured scope."
+commands.allow = ["ample_needs_login"]
+
+[[permission]]
+identifier = "deny-ample-needs-login"
+description = "Denies the ample_needs_login command without any pre-configured scope."
+commands.deny = ["ample_needs_login"]
