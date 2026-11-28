@@ -424,7 +424,8 @@ async fn run(app: &AppHandle, req: InstallRequest) -> Result<Finished, String> {
             let _ = done.send(());
             continue;
         }
-        phase(app, "preparing", format!("Preparing {}", job.name));
+        let what = if job.library_zip.is_some() { "Unpacking the library for" } else { "Preparing" };
+        phase(app, "preparing", format!("{what} {}", job.name));
         let work = session_dir.with_file_name(format!("job-{}", job.code));
         let (vs_c, job_c, work_c, pre_c) = (vs.clone(), job.clone(), work.clone(), pre_existing.clone());
         let names: Vec<(String, String)> = vec![(job.code.clone(), job.name.clone())];
@@ -440,6 +441,8 @@ async fn run(app: &AppHandle, req: InstallRequest) -> Result<Finished, String> {
         .map_err(|e| e.to_string())?;
         finished.notes.extend(plan.notes.iter().cloned());
         let needs_follow_up = needs_follow_up_for(&plan.follow_ups, &job.code);
+        let library_placed = plan.link_after.iter().any(|l| l.code == job.code);
+        let library_failed = job.library_zip.is_some() && !library_placed && !needs_follow_up;
 
         let result = if plan.steps.is_empty() {
             Ok((Vec::new(), StepOutputs::new()))
@@ -454,9 +457,18 @@ async fn run(app: &AppHandle, req: InstallRequest) -> Result<Finished, String> {
             }
             Ok((ok, outputs)) => {
                 let all_ok = !plan.steps.is_empty() && ok.iter().all(|o| *o == Some(true));
-                if all_ok || (plan.steps.is_empty() && needs_follow_up) {
+                if all_ok || (plan.steps.is_empty() && (needs_follow_up || library_placed)) {
                     finished.succeeded.push(job.code.clone());
-                    // Libraries installed by Ample's package: point the plugin at them.
+                    if library_failed {
+                        let reason = plan
+                            .notes
+                            .iter()
+                            .find(|n| n.starts_with(&format!("{}:", job.name)))
+                            .cloned()
+                            .unwrap_or_else(|| "the library could not be put in place".into());
+                        finished.failed.push(Failure { code: job.code.clone(), reason: format!("library: {reason}") });
+                    }
+                    // Libraries put in place by the app: point the plugin at them.
                     for l in &plan.link_after {
                         let l = l.clone();
                         match tauri::async_runtime::spawn_blocking(move || plan::link_installed_library(&l)).await {
@@ -467,7 +479,7 @@ async fn run(app: &AppHandle, req: InstallRequest) -> Result<Finished, String> {
                     }
                     if job.vendor == AMPLE {
                         let it = &item_by_code[&job.code];
-                        let lib_ok = job.library_zip.is_some() && !needs_follow_up;
+                        let lib_ok = library_placed;
                         ctx.update_state(|s| {
                             let rec = s.ample_installed.entry(job.code.clone()).or_default();
                             if job.plugin_pkg.is_some() {
@@ -481,7 +493,8 @@ async fn run(app: &AppHandle, req: InstallRequest) -> Result<Finished, String> {
                     }
                     // Free the space for the next downloads.
                     if !settings.keep_installers && !req.local_files.contains_key(&job.code) {
-                        for f in [&job.plugin_pkg, &job.dsp_pkg, &job.library_zip].into_iter().flatten() {
+                        let lib = if library_failed { None } else { job.library_zip.as_ref() };
+                        for f in [job.plugin_pkg.as_ref(), job.dsp_pkg.as_ref(), lib].into_iter().flatten() {
                             let _ = std::fs::remove_file(f);
                         }
                     }

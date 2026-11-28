@@ -208,7 +208,7 @@
 
         <fieldset class="only-ample">
           <legend>Sample libraries</legend>
-          <div class="sublabel">New libraries go on the drive of</div>
+          <div class="sublabel">New libraries go in</div>
           <div class="pathrow">
             <span id="lib-root" class="path"></span>
             <button type="button" id="pick-lib-root" class="ghost">Choose</button>
@@ -217,7 +217,7 @@
           <div class="sublabel">Also look for installed libraries in</div>
           <ul id="search-dirs" class="dirlist"></ul>
           <button type="button" id="add-search-dir" class="ghost">Add folder</button>
-          <p class="hint">Ample's library installer puts each library in <code>Applications/Ample Sound/&lt;instrument&gt;</code> on the drive of this folder, the same as choosing a disk in Ample's own installer. Connected drives are searched automatically. Add a folder here if your libraries are deeper than four folders down. Ample Sound only supports plain English letters, numbers and spaces in library paths.</p>
+          <p class="hint">Each library is unpacked on that drive and its <code>XXX_Library</code> folder is moved into this folder, then the plugin is pointed at it. If you pick a whole drive, libraries go in <code>Applications/Ample Sound/&lt;instrument&gt;</code> on it, like Ample's own installer. No password is needed for libraries. Connected drives are searched automatically. Add a folder here if your libraries are deeper than four folders down. Ample Sound only supports plain English letters, numbers and spaces in library paths.</p>
         </fieldset>
       </div>
 

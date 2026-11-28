@@ -32,8 +32,17 @@ pub const DEFAULT_LIBRARY_ROOT: &str = "/Users/Shared/Ample Sound Libraries";
 
 /// Folder a product's library goes into (its own `XXX_Library` folder is created inside).
 pub fn library_root(vs: &VendorSettings, code: &str) -> PathBuf {
-    vs.library_dir_for(code)
-        .unwrap_or_else(|| PathBuf::from(DEFAULT_LIBRARY_ROOT))
+    let dir = vs.library_dir_for(code).unwrap_or_else(|| PathBuf::from(DEFAULT_LIBRARY_ROOT));
+    // A whole drive was chosen: use the same layout as Ample's own installer
+    // (`<drive>/Applications/Ample Sound/<CODE>`), where existing libraries are.
+    if is_drive_root(&dir) {
+        return dir.join("Applications/Ample Sound").join(code);
+    }
+    dir
+}
+
+fn is_drive_root(p: &Path) -> bool {
+    p == Path::new("/") || (p.components().count() == 3 && p.starts_with("/Volumes"))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,13 +70,13 @@ pub enum FollowUp {
     OpenLibraryInstaller { code: String, app: PathBuf, library_dir: PathBuf },
 }
 
-/// A library installed by Ample's own package: once it succeeds, find it on
-/// the drive and point the plugin at it (done as the user, no password).
+/// A library put in place by the app: once the plugin is installed (it
+/// creates the config file), point it at the library. Done as the user.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinkAfter {
     pub code: String,
     pub name: String,
-    pub drive: PathBuf,
+    pub dir: PathBuf,
 }
 
 #[derive(Debug, Default)]
@@ -259,89 +268,116 @@ pub fn plan_package_steps(
     Ok(())
 }
 
-/// Library steps for one Ample product. Unzips into `work` first (as the user).
+/// Put one Ample library in place, entirely as the user (no password).
 ///
-/// Ample's library zips hold a package that installs into
-/// `Applications/Ample Sound/<CODE>/` on the drive you choose, like picking a
-/// disk in Ample's installer. The drive comes from the library folder setting.
+/// Apple's installer refuses to install onto an external drive when started
+/// from a background helper ("Authorization is required"), so the app does
+/// what the library package would do: unzip, unpack the package with
+/// `pkgutil` (without installing it), and move the `XXX_Library` folder into
+/// the library folder. All of it happens in a hidden folder on the same drive
+/// as the library folder, so nothing large lands on the startup disk and the
+/// final move is instant. Each intermediate file is deleted as soon as the
+/// next step has it.
 pub fn plan_library(job: &Job, zip: &Path, vs: &VendorSettings, work: &Path, plan: &mut Plan) -> Result<()> {
+    let _ = work;
     let code = &job.code;
     let root = library_root(vs, code);
     library::validate_library_path(&root)?;
-    let drive = crate::batch::volume_of(&root);
-
-    let staging = work.join(format!("{code}-library"));
-    extract_zip(zip, &staging)?;
-    if job.delete_unpacked_zips && !job.user_files {
-        let _ = std::fs::remove_file(zip);
+    std::fs::create_dir_all(&root).at(&root)?;
+    let staging = root.join(STAGING_DIR).join(code);
+    if staging.exists() {
+        std::fs::remove_dir_all(&staging).at(&staging)?;
     }
-
-    match library::inspect_extracted(&staging) {
-        Some(LibraryPayload::Pkg(p)) => {
-            plan.steps.push(Step {
-                label: format!("{}: install library on {}", job.name, drive_label(&drive)),
-                product: code.clone(),
-                op: Op::InstallPkg { pkg: p, choices: None, target: Some(drive.clone()) },
-            });
-            plan.link_after.push(LinkAfter { code: code.clone(), name: job.name.clone(), drive });
-        }
-        Some(LibraryPayload::Folder(folder)) => {
-            // A ready folder: move it as the user (the app may write to your
-            // drives; the helper may not), then point the plugin at it.
-            std::fs::create_dir_all(&root).at(&root)?;
-            let dest = root.join(folder.file_name().expect("folder has a name"));
-            if dest.exists() {
-                std::fs::remove_dir_all(&dest).at(&dest)?;
-            }
-            if std::fs::rename(&folder, &dest).is_err() {
-                let out = Command::new("/usr/bin/ditto").arg(&folder).arg(&dest).output().at("/usr/bin/ditto")?;
-                if !out.status.success() {
-                    return Err(Error::Invalid(format!("could not copy the library to {}", root.display())));
-                }
-            }
-            plan.steps.push(Step {
-                label: format!("{}: point plugin at library", job.name),
-                product: code.clone(),
-                op: Op::SetInstDir { plist: ample::inst_plist_path(code), dir: dest },
-            });
-        }
-        Some(LibraryPayload::App(app)) => plan.follow_ups.push(FollowUp::OpenLibraryInstaller {
-            code: code.clone(),
-            app,
-            library_dir: root,
-        }),
-        None => {
-            return Err(Error::Invalid(format!(
-                "{}: could not find a library inside {}",
-                job.name,
-                zip.display()
-            )))
-        }
+    let result = place_library(job, zip, &root, &staging);
+    let _ = std::fs::remove_dir_all(&staging);
+    let _ = std::fs::remove_dir(root.join(STAGING_DIR)); // only if empty
+    match result? {
+        Placed::Library(dir) => plan.link_after.push(LinkAfter { code: code.clone(), name: job.name.clone(), dir }),
+        Placed::App(app) => plan.follow_ups.push(FollowUp::OpenLibraryInstaller { code: code.clone(), app, library_dir: root }),
     }
     Ok(())
 }
 
-fn drive_label(drive: &Path) -> String {
-    if drive == Path::new("/") {
-        "this Mac".into()
-    } else {
-        drive.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
-    }
+pub const STAGING_DIR: &str = ".plugin-manager-staging";
+
+enum Placed {
+    Library(PathBuf),
+    App(PathBuf),
 }
 
-/// After a library package installed: find it on the drive and point the
-/// plugin at it. Runs as the user.
+fn place_library(job: &Job, zip: &Path, root: &Path, staging: &Path) -> Result<Placed> {
+    let unzipped = staging.join("unzipped");
+    extract_zip(zip, &unzipped)?;
+    if job.delete_unpacked_zips && !job.user_files {
+        let _ = std::fs::remove_file(zip);
+    }
+    let folder = match library::inspect_extracted(&unzipped) {
+        Some(LibraryPayload::Folder(f)) => f,
+        Some(LibraryPayload::Pkg(p)) => {
+            let expanded = staging.join("expanded");
+            pkg::expand_full(&p, &expanded)?;
+            let _ = std::fs::remove_dir_all(&unzipped); // the package is no longer needed
+            find_library_folder(&expanded, &job.code, &job.name).ok_or_else(|| {
+                Error::Invalid(format!("{}: unpacked the library installer but found no library folder in it", job.name))
+            })?
+        }
+        Some(LibraryPayload::App(app)) => {
+            // An installer app has to be clicked through; keep it outside the staging folder.
+            let keep = root.join(app.file_name().expect("app has a name"));
+            let _ = std::fs::remove_dir_all(&keep);
+            std::fs::rename(&app, &keep).at(&keep)?;
+            return Ok(Placed::App(keep));
+        }
+        None => {
+            return Err(Error::Invalid(format!("{}: could not find a library inside {}", job.name, zip.display())));
+        }
+    };
+    let dest = root.join(folder.file_name().expect("folder has a name"));
+    if dest.exists() {
+        std::fs::remove_dir_all(&dest).at(&dest)?; // replace the old copy (library update)
+    }
+    if std::fs::rename(&folder, &dest).is_err() {
+        let out = Command::new("/usr/bin/ditto").arg(&folder).arg(&dest).output().at("/usr/bin/ditto")?;
+        if !out.status.success() {
+            return Err(Error::Invalid(format!("could not move the library into {}", root.display())));
+        }
+    }
+    Ok(Placed::Library(dest))
+}
+
+/// The `XXX_Library` folder inside an unpacked library package. Package
+/// component folders (`AGM_Library.pkg`) look like library names but are
+/// only walked through, never picked. A folder starting with the product's
+/// code wins over any other library-style folder.
+fn find_library_folder(expanded: &Path, code: &str, _name: &str) -> Option<PathBuf> {
+    let mut fallback = None;
+    let mut queue = std::collections::VecDeque::from([(expanded.to_path_buf(), 0)]);
+    while let Some((dir, depth)) = queue.pop_front() {
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        let mut entries: Vec<_> = rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+        entries.sort();
+        for p in entries {
+            let file = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+            let is_pkg = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pkg"));
+            if !is_pkg && crate::batch::is_library_folder_name(&file) {
+                if library::library_folder_code(&file, &[(code.to_string(), _name.to_string())]).is_some_and(|c| c.eq_ignore_ascii_case(code)) {
+                    return Some(p);
+                }
+                fallback.get_or_insert(p);
+                continue;
+            }
+            if depth < 6 {
+                queue.push_back((p, depth + 1));
+            }
+        }
+    }
+    fallback
+}
+
+/// After the plugin is installed: point it at its library. Runs as the user.
 pub fn link_installed_library(l: &LinkAfter) -> Result<PathBuf> {
-    let base = l.drive.join("Applications/Ample Sound").join(&l.code);
-    let products = [(l.code.clone(), l.name.clone())];
-    let found = library::search_libraries(&[base.clone(), l.drive.join("Applications/Ample Sound")], &products);
-    let dir = found
-        .found
-        .get(&l.code)
-        .and_then(|v| v.first().cloned())
-        .ok_or_else(|| Error::Invalid(format!("installed, but no library folder found in {}", base.display())))?;
-    library::link_library(&ample::inst_plist_path(&l.code), &dir)?;
-    Ok(dir)
+    library::link_library(&ample::inst_plist_path(&l.code), &l.dir)?;
+    Ok(l.dir.clone())
 }
 
 /// Plan a whole batch: all plugins first (they create the configs the library
@@ -379,6 +415,27 @@ pub fn plan_batch(jobs: &[Job], vs: &VendorSettings, pre_existing: &BTreeSet<Pat
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drive_roots_use_amples_layout() {
+        let mut vs = VendorSettings { library_root: Some(PathBuf::from("/Volumes/Music SSD")), ..Default::default() };
+        assert_eq!(library_root(&vs, "AGM"), PathBuf::from("/Volumes/Music SSD/Applications/Ample Sound/AGM"));
+        vs.library_root = Some(PathBuf::from("/Volumes/Music SSD/Samples"));
+        assert_eq!(library_root(&vs, "AGM"), PathBuf::from("/Volumes/Music SSD/Samples"));
+    }
+
+    #[test]
+    fn finds_library_folder_in_unpacked_package() {
+        let t = tempfile::tempdir().unwrap();
+        // Shape of an unpacked library package: component/Payload/<CODE>/<CODE>_Library
+        let lib = t.path().join("AGM_Library.pkg/Payload/AGM/AGM_Library");
+        std::fs::create_dir_all(lib.join("Samples")).unwrap();
+        assert_eq!(find_library_folder(t.path(), "AGM", "Ample Guitar M"), Some(lib));
+        let t2 = tempfile::tempdir().unwrap();
+        let lib2 = t2.path().join("x.pkg/Payload/Ample Sound/ACDD/ACDD_Library_202609");
+        std::fs::create_dir_all(&lib2).unwrap();
+        assert_eq!(find_library_folder(t2.path(), "ACDD", "Ample China Dadi"), Some(lib2));
+    }
 
     #[test]
     fn stages_installers_for_the_helper() {
