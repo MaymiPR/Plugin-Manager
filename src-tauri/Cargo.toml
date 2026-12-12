@@ -2,6 +2,8 @@
 name = "plugin-manager"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 description = "Install and update Ample Sound and Sonnox plugins on macOS"
 
 [build-dependencies]

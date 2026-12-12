@@ -32,17 +32,20 @@ A change to what the app installs, places or removes comes with a test.
 ## The local check
 
 ```sh
-cargo test --workspace
-cargo clippy --workspace --all-targets
+bash scripts/check.sh          # every step a tool is present for
+bash scripts/check.sh --app    # also builds the app (macOS, Tauri CLI)
 ```
 
-Both pass with no warning before a change is handed over.
+It runs the steps of the Lint and CI workflows: `scripts/check_repo.py`, markdownlint-cli2, yamllint, actionlint,
+shellcheck, the Rust tests and clippy with warnings as errors. It prints one `CHECK` line and exits 0 only when no
+step failed and none is incomplete. It installs nothing: markdownlint-cli2 0.24.1, yamllint 1.38.0, actionlint
+1.7.12 and shellcheck are installed by hand once.
 
 ## Changing the code
 
 1. Branch `fix/<slug>`, `feature/<slug>` or `chore/<slug>` from main.
 2. Make the change, with its test.
-3. The local check passes.
+3. `bash scripts/check.sh` passes. Open a pull request; Lint and CI run on it.
 4. A change to what is installed, placed or removed runs on a Mac with the brand's real installers: say in the pull
    request which products and macOS version.
 5. Squash merge; add the CHANGELOG line under `## Unreleased`.
@@ -55,7 +58,8 @@ Both pass with no warning before a change is handed over.
 | `src-tauri/` | the app: `commands.rs` (what the interface calls), `installer.rs` and `remover.rs` (install and uninstall runs), `ample_login.rs` and `sonnox_web.rs` (sign-in and download windows), `Info.plist` (the privacy texts macOS shows) |
 | `ui/` | the interface: plain HTML, CSS and JavaScript, no build step |
 | `docs/` | `BUILDING.md`, `how-it-works.md`, `branding/`, `screenshots/` |
-| `scripts/` | `make_screenshots.sh` and its helpers in `screenshots/` |
+| `scripts/` | `check.sh` (the local check), `check_repo.py`, `bump_version.py`, `release_notes.py`, `make_screenshots.sh` and its helpers in `screenshots/` |
+| `.github/` | the three workflows, the issue forms, the pull request template, `RELEASE_CHECKLIST.md`, CODEOWNERS |
 
 ## How the parts talk
 
@@ -74,8 +78,33 @@ runs only steps that pass `batch::render_op`. How each step works is in [docs/ho
 
 ## Versions
 
-One version for the app, `0.1.0` until the first release: `version` in the root `Cargo.toml` (both crates inherit
-it) and in `src-tauri/tauri.conf.json`, which must match.
+One version for the app, `0.1.0` until the first release, then `1.0.0`; a new feature raises the middle number, a
+fix the last. `scripts/bump_version.py` writes it into the root `Cargo.toml` (both crates inherit it),
+`src-tauri/tauri.conf.json` and `Cargo.lock`, and is the only way a version changes; `scripts/check_repo.py` fails
+when the files disagree. A tag is the bare version (`1.2.0`, `1.2.0-rc.1`), without a leading `v`.
+
+## Making a release
+
+`.github/RELEASE_CHECKLIST.md` is the list to tick, opened as an issue:
+`gh issue create --title "Release x.y.z checklist" --body-file .github/RELEASE_CHECKLIST.md`. In short:
+
+1. `CHANGELOG.md` holds the version's entries under `## Unreleased`.
+2. `bash scripts/check.sh --app` passes, Lint and CI are green on main, and the build has run on a Mac.
+3. `python scripts/bump_version.py x.y.z` writes the version, dates the CHANGELOG section and commits. Push main.
+4. On approval, `python scripts/bump_version.py x.y.z --tag` and `git push origin x.y.z`, or run Build and release by
+   hand with the version. It publishes `PluginManager-x.y.z-macOS.zip`, `SHA256SUMS.txt`, the attestation and the
+   notes (`scripts/release_notes.py`); a `-rc.N` version publishes a pre-release.
+
+## Workflows
+
+| Workflow | Trigger | Does |
+|---|---|---|
+| Lint (`lint.yml`) | push to main, pull request, by hand | Markdown, YAML, `scripts/check_repo.py`, actionlint with shellcheck, the shell scripts; one Ubuntu job |
+| CI (`ci.yml`) | push to main and pull request (documents and `docs/` ignored), by hand | on macOS: the Rust tests, clippy and a build of the app, zero warnings |
+| Build and release (`release.yml`) | a version tag; by hand, with a version to publish it or without for an artifact only | the version checked against every file, the universal app, and on publish: checksums, attestation, notes, the GitHub release |
+
+Every action is GitHub-owned and pinned by commit SHA; every job has `contents: read` unless it publishes the
+release, and a time limit.
 
 ## Frozen identity
 
@@ -89,8 +118,11 @@ it) and in `src-tauri/tauri.conf.json`, which must match.
 ## Deviations from the standard
 
 The owner's other repositories each follow a STANDARDS.md written for their kind of project; this repository has
-none of its own and follows their documents, naming, branches and commits, with these differences:
+none of its own and follows them for its documents, naming, branches, commits, licence and workflows, with these
+differences:
 
-- The licence is GPL-3.0, not AGPL-3.0.
-- The local check is the two commands above; there is no `scripts/check.sh`.
-- The one workflow, `build-macos.yml`, builds the app on push and uses third-party actions without commit pins.
+- CI runs on `macos-15`, because the app builds only on macOS.
+- The Tauri CLI comes from npm at an exact version (`@tauri-apps/cli`), and Rust from the runner's rustup at an exact
+  version, as no GitHub-owned action provides either.
+- `scripts/check_repo.py` reads the anonymized pages in `crates/pm-core/tests/fixtures/` as verbatim third-party
+  text, and lets macOS's `/Users/Shared` and the tests' `/Users/me` pass the path rule.

@@ -2,3 +2,4 @@ target/
 src-tauri/gen/
 .DS_Store
 scripts/screenshots/node_modules/
+__pycache__/

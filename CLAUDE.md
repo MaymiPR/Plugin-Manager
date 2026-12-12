@@ -1,18 +1,19 @@
 # CLAUDE.md: instructions for working in Plugin Manager
 
 Plugin Manager is a macOS app that installs, updates and uninstalls Ample Sound and Sonnox plug-ins and Ample
-sample libraries (GPL-3.0). Rust and Tauri 2: the logic in `crates/pm-core`, the app in `src-tauri`, the interface in
+sample libraries (AGPL-3.0). Rust and Tauri 2: the logic in `crates/pm-core`, the app in `src-tauri`, the interface in
 `ui/`. Read this page first, then [CONTRIBUTING.md](CONTRIBUTING.md) (how to build, test and change it).
 
 ## The check
 
 ```text
-cargo test --workspace
-cargo clippy --workspace --all-targets
+bash scripts/check.sh
+bash scripts/check.sh --app      (also builds the app; macOS only)
 ```
 
-Both pass with no warning before every commit that is handed over. The tests run on Linux; the app itself builds
-and runs only on macOS.
+It runs the repository checks, the lint tools, the Rust tests and clippy with warnings as errors, prints one `CHECK`
+line and exits 0 only when no step failed and none is incomplete. Run it before every commit that is handed over,
+every push and every pull request. The tests run on Linux; the app itself builds and runs only on macOS.
 
 ## Where things are
 
@@ -22,7 +23,8 @@ and runs only on macOS.
 | `src-tauri/` | the Tauri app: commands, install and uninstall runs, sign-in and download windows |
 | `ui/` | plain HTML, CSS and JavaScript, no build step |
 | `docs/` | `BUILDING.md`, `how-it-works.md`, branding, screenshots |
-| `scripts/` | `make_screenshots.sh` |
+| `scripts/` | the check, the version and release-notes scripts, `make_screenshots.sh` |
+| `.github/` | the Lint, CI and Build and release workflows, issue forms, the release checklist |
 
 ## Rules for a change
 
@@ -33,6 +35,7 @@ and runs only on macOS.
   merged.
 - Every path the administrator helper touches passes the checks in `batch.rs`; a new kind of step adds its check
   and its test.
+- Versions are written by `scripts/bump_version.py`, never by hand.
 - Documents use the reference voice, no logs or dated notes, no em or en dashes; [docs/how-it-works.md](docs/how-it-works.md)
   is the one place that says how each step works.
 - The frozen identity in CONTRIBUTING.md never changes.

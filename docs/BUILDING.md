@@ -49,17 +49,19 @@ new app for its privacy settings, which is why `build.sh` resets the removable-v
 
 ```sh
 cargo test --workspace
-cargo clippy --workspace --all-targets
+cargo clippy --workspace --all-targets -- -D warnings
+bash scripts/check.sh            # the tests, clippy and every lint step of the workflows
 ```
 
 The logic lives in `crates/pm-core` and needs no window, so the tests also run on Linux.
 
-## GitHub Actions
+## The workflows
 
-`.github/workflows/build-macos.yml` runs the tests and builds a universal app (Apple silicon and Intel) on a push to
-`main`, or by hand from the Actions tab. The run's artifact `Plugin-Manager-macOS` holds the app as
-`Plugin-Manager-macOS.zip`. That copy is
-not notarized: open it once, then click **Open Anyway** in System Settings > Privacy & Security.
+CI builds the app on macOS for every push to `main` and every pull request. Build and release builds the universal
+app (Apple silicon and Intel) from a version tag and publishes it; run by hand from the Actions tab with the version
+left empty, it keeps `PluginManager-<version>-macOS.zip` as the run's artifact instead. Both use Rust 1.97.0 and the
+Tauri CLI 2.12.6 from npm (`npx @tauri-apps/cli@2.12.6 build --target universal-apple-darwin`).
+CONTRIBUTING.md lists the three workflows and the release steps.
 
 ## Screenshots
 

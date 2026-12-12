@@ -1,0 +1,49 @@
+name: Bug report
+description: Something does not install, update, uninstall or show the way the documents say.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting. Leave out your account name, e-mail address and anything else from your account page.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. On the Ample Sound tab ...
+        2. Selected ... and clicked Install / Update
+        3. The progress panel showed ...
+    validations:
+      required: true
+  - type: dropdown
+    id: brand
+    attributes:
+      label: Brand
+      options: [Ample Sound, Sonnox, Both, Not sure]
+    validations:
+      required: true
+  - type: input
+    id: product
+    attributes:
+      label: Product and its version
+      placeholder: "Ample Guitar M 4.1.0"
+  - type: input
+    id: version
+    attributes:
+      label: Plugin Manager version and macOS version
+      placeholder: "1.0.0, macOS 15.2"
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Install log
+      description: "After a failed install: work/last-install.log in ~/Library/Application Support/local.pluginmanager.app/. Remove anything private."
+      render: text

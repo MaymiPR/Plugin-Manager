@@ -1,0 +1,170 @@
+# Build and release: builds the universal app (Apple silicon and Intel) and, from a pushed version tag, publishes
+# PluginManager-<version>-macOS.zip, SHA256SUMS.txt, build provenance attestations and the notes (the version's
+# CHANGELOG section and the footer in scripts/bump_version.py) as a GitHub release.
+# Trigger: a pushed tag that is a bare version (1.2.0, 1.2.0-rc.1), and by hand. By hand with a version typed in, it
+# publishes that version from the branch it runs on and creates the tag; by hand with the field left empty, it
+# builds and keeps the zip as an artifact, and publishes nothing.
+# Runners: ubuntu-24.04 for the version check and the release; macos-15 for the app. Rust 1.97.0 through the
+# runner's rustup; Tauri CLI 2.12.6 from npm.
+# Does not: sign with a Developer ID or notarize (the app is signed ad hoc), publish from a tag that differs from the
+# version every file holds (a candidate tag adds -rc.N to it), cancel a running release, or use a secret other than
+# the run's own token.
+name: Build and release
+
+on:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version to publish (1.2.0 or 1.2.0-rc.1). Empty builds without publishing.
+        required: false
+        type: string
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RUST_VERSION: "1.97.0"
+  TAURI_CLI: "@tauri-apps/cli@2.12.6"
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      publish: ${{ steps.read.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Every file holds one version, and the tag or the typed version equals it
+        id: read
+        env:
+          TYPED: ${{ inputs.version }}
+        run: |
+          versions="$(python3 scripts/bump_version.py --show | cut -f1 | sort -u)"
+          if [ "$(printf '%s\n' "$versions" | wc -l)" != 1 ]; then echo "::error::the files disagree: $versions"; exit 1; fi
+          publish=false
+          version="$versions"
+          asked=""
+          if [ "$GITHUB_REF_TYPE" = tag ]; then asked="$GITHUB_REF_NAME"; elif [ -n "${TYPED:-}" ]; then asked="$TYPED"; fi
+          if [ -n "$asked" ]; then
+            if ! printf '%s' "$asked" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$'; then echo "::error::not a version: $asked"; exit 1; fi
+            # A candidate (1.2.0-rc.1) is a build of the version the files hold (1.2.0), published under its own name.
+            if [ "${asked%%-rc.*}" != "$versions" ]; then echo "::error::asked for $asked, but the files say $versions"; exit 1; fi
+            publish=true
+            version="$asked"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
+  app:
+    name: App (universal)
+    needs: version
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Rust, for both Mac processors
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy \
+            --target aarch64-apple-darwin --target x86_64-apple-darwin
+          rustup default "$RUST_VERSION"
+          rustc --version
+
+      - name: Tests and clippy
+        run: |
+          set -o pipefail
+          cargo test --workspace --locked 2>&1 | tee test.log
+          if grep -Eq '^warning(\[[^]]*\])?:' test.log; then echo "::error::the test build printed a warning"; exit 1; fi
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Build the universal app
+        run: |
+          set -o pipefail
+          npx --yes "$TAURI_CLI" icon src-tauri/icons/icon.png
+          npx --yes "$TAURI_CLI" build --target universal-apple-darwin -- --locked 2>&1 | tee build.log
+          if grep -Eq '^warning(\[[^]]*\])?:' build.log; then echo "::error::the app build printed a warning"; exit 1; fi
+
+      - name: Zip the app
+        run: |
+          mkdir dist
+          ditto -c -k --keepParent "target/universal-apple-darwin/release/bundle/macos/Plugin Manager.app" \
+            "dist/PluginManager-$VERSION-macOS.zip"
+          # Both processors are in the executable: lipo names arm64 and x86_64.
+          for exe in "target/universal-apple-darwin/release/bundle/macos/Plugin Manager.app/Contents/MacOS/"*; do
+            archs="$(lipo -archs "$exe")"
+            echo "$exe: $archs"
+            case "$archs" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "::error::not universal: $exe"; exit 1 ;; esac
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: app
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish the release
+    needs: [version, app]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums and notes
+        run: |
+          cd dist
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          python3 ../scripts/release_notes.py "$VERSION" --out ../notes.md
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8   # v4.2.2
+        with:
+          subject-path: dist/*
+
+      - name: The GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          case "$VERSION" in *-*) flags+=(--prerelease) ;; esac
+          # From a pushed tag, the tag must exist; run by hand, the release creates the tag on this commit.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then flags+=(--verify-tag); else flags+=(--target "$GITHUB_SHA"); fi
+          gh release create "$VERSION" --title "$VERSION" --notes-file notes.md "${flags[@]}" dist/*

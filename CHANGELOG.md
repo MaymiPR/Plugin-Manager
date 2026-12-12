@@ -25,6 +25,8 @@ uninstalled from one window.
   is deleted afterwards unless you keep installers.
 - **Uninstall:** every file and folder listed with sizes first, moved to the Trash by default, libraries only when
   ticked.
+- **Downloads:** each release holds the app for Apple silicon and Intel as one zip, with its checksum and a build
+  provenance attestation.
 
 ### Known issues
 

@@ -6,17 +6,20 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/MaymiPR/Plugin-Manager/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/MaymiPR/Plugin-Manager?color=B86E00&label=release"></a>
+  <a href="https://github.com/MaymiPR/Plugin-Manager/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/MaymiPR/Plugin-Manager/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Platform: macOS 13+" src="https://img.shields.io/badge/platform-macOS%2013%2B-1C1E26">
   <img alt="Brands: Ample Sound, Sonnox" src="https://img.shields.io/badge/brands-Ample%20Sound%20%7C%20Sonnox-1C1E26">
   <img alt="Formats: AU, VST3, VST2, AAX" src="https://img.shields.io/badge/formats-AU%20%7C%20VST3%20%7C%20VST2%20%7C%20AAX-1C1E26">
-  <a href="LICENSE"><img alt="License: GPL v3" src="https://img.shields.io/badge/license-GPL--3.0-B86E00"></a>
+  <a href="LICENSE"><img alt="License: AGPL v3" src="https://img.shields.io/badge/license-AGPL--3.0-B86E00"></a>
   <a href="https://claude.com/claude-code"><img alt="Built with Claude Code" src="https://img.shields.io/badge/built%20with-Claude%20Code-D97757?logo=claude&logoColor=white"></a>
 </p>
 
 # Plugin Manager
 
-A macOS app that installs, updates and uninstalls your Ample Sound instruments, their sample libraries and your
-Sonnox plug-ins from one window, in the formats and folders you choose.
+A macOS app that installs, updates and uninstalls two brands' plug-ins from one window, in the formats and folders
+you choose: Ample Sound's virtual instruments (guitars, basses, Chinese and other world instruments) with their sample
+libraries, and Sonnox's Oxford and Toolbox effect plug-ins.
 
 <p align="center">
   <img
@@ -70,23 +73,25 @@ and removes is tried on the maintainer's own Mac with the brands' real installer
 
 ## Quick start
 
-There is no download yet: the app is built on the Mac that runs it, by one script. On that Mac, with macOS 13 or
-later:
+On a Mac with macOS 13 or later, Apple silicon or Intel:
 
-1. Get the repository: `git clone https://github.com/MaymiPR/Plugin-Manager.git`, or download it from GitHub as a
-   zip and unzip it.
-2. In Terminal, in that folder, run:
-
-   ```sh
-   bash build.sh
-   ```
-
-   It installs what is missing (Apple's command line tools, Rust, the Tauri CLI), builds the app, copies it to
-   `/Applications` and opens it. The first build takes 10 to 20 minutes. If it fails, the output is in `build.log`.
+1. Download `PluginManager-<version>-macOS.zip` from the
+   [latest release](https://github.com/MaymiPR/Plugin-Manager/releases/latest), unzip it and drag **Plugin Manager**
+   to Applications.
+2. Open it. The app is not notarized by Apple, so macOS blocks the first launch: close the message, click **Open
+   Anyway** in System Settings > Privacy & Security, and confirm. On macOS 13 and 14, Control-click the app and
+   choose **Open** instead.
 3. When macOS asks whether Plugin Manager may access files on a removable volume, click **Allow**, so it can find
    libraries on external drives. It needs no Full Disk Access.
 
 Check: Plugin Manager opens, and its Sonnox tab lists Sonnox's products.
+
+Each release lists SHA-256 checksums in `SHA256SUMS.txt`, and its zip carries a GitHub build provenance attestation
+(`gh attestation verify <file> --repo MaymiPR/Plugin-Manager`), so a download can be checked.
+
+To build it yourself instead: clone the repository and run `bash build.sh` in it. The script installs what is missing
+(Apple's command line tools, Rust, the Tauri CLI), builds the app, copies it to `/Applications` and opens it; the
+[build guide](docs/BUILDING.md) has the details.
 
 ## Usage
 
@@ -140,14 +145,14 @@ Settings, the cached product lists and the last install log are in
 ## Building from source
 
 Rust 1.82 or later and the Tauri CLI 2, on macOS 13 or later; `build.sh` installs both. The steps by hand, the tests
-and the GitHub Actions build are in the [build guide](docs/BUILDING.md).
+and the workflows are in the [build guide](docs/BUILDING.md).
 
 ## Contributing
 
 Found a bug? Open an [issue](https://github.com/MaymiPR/Plugin-Manager/issues/new) with the product, its version and
 your macOS version, and attach `work/last-install.log` from the data folder when an install failed. To change the
-code, read [CONTRIBUTING.md](CONTRIBUTING.md) for the tests, the local check and the repository layout. Changes per
-version are in [CHANGELOG.md](CHANGELOG.md).
+code, read [CONTRIBUTING.md](CONTRIBUTING.md) for the tests, the local check, the repository layout and the release
+steps. Changes per version are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Security
 
@@ -157,7 +162,7 @@ issue.
 
 ## License
 
-Plugin Manager is open source under the [GNU General Public License v3](LICENSE). It is built with
+Plugin Manager is open source under the [GNU Affero General Public License v3](LICENSE). It is built with
 [Tauri](https://tauri.app) (MIT or Apache-2.0).
 
 Ample Sound, Sonnox, Oxford and iLok are names of their owners and are used only to say which products the app

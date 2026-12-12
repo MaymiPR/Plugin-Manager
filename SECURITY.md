@@ -11,7 +11,11 @@ Please report one privately with GitHub's **Report a vulnerability** button (Sec
 public issue. Include the app's version, the macOS version and the steps that trigger it. Leave out your account
 details and the contents of your account page.
 
-Fixes go into the next version; only the latest version is supported.
+Fixes go into the next release; only the latest release is supported.
+
+Every release lists its files in `SHA256SUMS.txt` and carries a GitHub build provenance attestation
+(`gh attestation verify <file> --repo MaymiPR/Plugin-Manager`). The releases of this repository are the only download
+location of the project.
 
 The app never asks for your Ample Sound or Sonnox password: you sign in on the brand's own site, in a window the app
 opens. The sign-in window's session stays on the Mac, and `state.json` in

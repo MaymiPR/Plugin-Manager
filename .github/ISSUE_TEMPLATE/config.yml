@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: How each step works
+    url: https://github.com/MaymiPR/Plugin-Manager/blob/main/docs/how-it-works.md
+    about: Sign-in, format choices, library placement, the password helper and uninstall, step by step.
+  - name: Licences and activation
+    url: https://github.com/MaymiPR/Plugin-Manager#readme
+    about: Plugin Manager installs products; Ample's Activation Manager and iLok License Manager activate them.

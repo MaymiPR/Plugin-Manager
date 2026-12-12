@@ -1,0 +1,67 @@
+# CI: the Rust tests, clippy with warnings as errors, and a build of the app with the Tauri CLI, all with zero
+# warnings in the compiler output.
+# Trigger: push to main and pull requests, unless only documents or docs/ changed; and by hand.
+# Runner: macos-15 (the app builds only on macOS). Rust 1.97.0 through the runner's rustup; Tauri CLI 2.12.6 from npm.
+# Does not: lint the documents and workflows (lint.yml does), build the universal app or publish anything
+# (release.yml does), or run an install: nothing is downloaded from Ample Sound or Sonnox.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**/*.md", "docs/**"]
+  pull_request:
+    paths-ignore: ["**/*.md", "docs/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RUST_VERSION: "1.97.0"
+  TAURI_CLI: "@tauri-apps/cli@2.12.6"
+
+jobs:
+  app:
+    name: Tests, clippy, app
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy
+          rustup default "$RUST_VERSION"
+          rustc --version
+
+      - name: Tests
+        run: |
+          set -o pipefail
+          cargo test --workspace --locked 2>&1 | tee test.log
+          if grep -Eq '^warning(\[[^]]*\])?:' test.log; then echo "::error::the test build printed a warning"; exit 1; fi
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Build the app
+        run: |
+          set -o pipefail
+          npx --yes "$TAURI_CLI" icon src-tauri/icons/icon.png
+          npx --yes "$TAURI_CLI" build -- --locked 2>&1 | tee build.log
+          if grep -Eq '^warning(\[[^]]*\])?:' build.log; then echo "::error::the app build printed a warning"; exit 1; fi
+          test -d "target/release/bundle/macos/Plugin Manager.app"
