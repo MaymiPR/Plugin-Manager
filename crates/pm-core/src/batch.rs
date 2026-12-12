@@ -418,14 +418,14 @@ mod tests {
     #[test]
     fn install_targets() {
         assert!(is_install_target(Path::new("/")));
-        assert!(is_install_target(Path::new("/Volumes/Music SSD")));
+        assert!(is_install_target(Path::new("/Volumes/Sample Drive")));
         assert!(!is_install_target(Path::new("/Volumes")));
-        assert!(!is_install_target(Path::new("/Volumes/Music SSD/Ample")));
+        assert!(!is_install_target(Path::new("/Volumes/Sample Drive/Ample")));
         assert!(!is_install_target(Path::new("/Users/me")));
-        assert_eq!(volume_of(Path::new("/Volumes/Music SSD/Ample Libs")), PathBuf::from("/Volumes/Music SSD"));
+        assert_eq!(volume_of(Path::new("/Volumes/Sample Drive/Ample Libs")), PathBuf::from("/Volumes/Sample Drive"));
         assert_eq!(volume_of(Path::new("/Users/Shared/Ample")), PathBuf::from("/"));
-        let op = Op::InstallPkg { pkg: "/w/AGM_Library_Installer.pkg".into(), choices: None, target: Some("/Volumes/Music SSD".into()) };
-        assert!(render_op(&op).unwrap().ends_with("-target '/Volumes/Music SSD'"));
+        let op = Op::InstallPkg { pkg: "/w/AGM_Library_Installer.pkg".into(), choices: None, target: Some("/Volumes/Sample Drive".into()) };
+        assert!(render_op(&op).unwrap().ends_with("-target '/Volumes/Sample Drive'"));
         let bad = Op::InstallPkg { pkg: "/w/x.pkg".into(), choices: None, target: Some("/Users".into()) };
         assert!(render_op(&bad).is_err());
     }
@@ -455,7 +455,7 @@ mod tests {
     fn removable_paths() {
         assert!(is_removable(Path::new("/Library/Audio/Plug-Ins/VST3/ACX.vst3")));
         assert!(is_removable(Path::new("/Volumes/Samples/Ample/ACX_Library")));
-        assert!(is_removable(Path::new("/Volumes/Music SSD/Applications/Ample Sound/ACDD/ACDD_Library_202609")));
+        assert!(is_removable(Path::new("/Volumes/Sample Drive/Applications/Ample Sound/ACDD/ACDD_Library_202609")));
         assert!(is_removable(Path::new("/Applications/Ample Sound/ACX")));
         assert!(!is_removable(Path::new("/Applications/Ample Sound")));
         assert!(!is_removable(Path::new("/Applications/Ample Sound/ActivationManager3.app")));

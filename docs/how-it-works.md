@@ -42,7 +42,7 @@ package would do, as you and without a password:
 3. Move the `XXX_Library` folder into the library folder and point the plugin at it.
 
 Everything stays on that drive, and each intermediate file is deleted as soon as the next step
-has it. If the library folder setting is a whole drive (for example `/Volumes/Music SSD`),
+has it. If the library folder setting is a whole drive (for example `/Volumes/Samples`),
 libraries go in `Applications/Ample Sound/<CODE>` on it, the same layout as Ample's installer.
 A zip holding a plain `XXX_Library` folder is moved into place directly. A zip holding an
 installer app is opened for you.

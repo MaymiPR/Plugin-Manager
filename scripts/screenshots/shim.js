@@ -5,11 +5,11 @@
   const vendor = () => ({
     formats: ["au", "vst3"], plugin_scope: "system", custom_dirs: {},
     install_standalone: false, install_aax_dsp: false, show_legacy: false,
-    library_root: "/Volumes/Music SSD", library_overrides: {}, library_search_dirs: [],
+    library_root: "/Volumes/Samples", library_overrides: {}, library_search_dirs: [],
   });
   const settings = {
     vendors: { ample: vendor(), sonnox: vendor() },
-    download_dir: "/Users/you/Downloads/Plugin Manager",
+    download_dir: "~/Downloads/Plugin Manager",
     keep_installers: false, max_parallel_downloads: 3,
   };
   const handlers = {

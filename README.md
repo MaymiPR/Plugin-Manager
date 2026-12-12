@@ -1,118 +1,164 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/branding/pluginmanager-banner-dark.svg">
+    <img src="docs/branding/pluginmanager-banner-light.svg" alt="Plugin Manager: Ample Sound and Sonnox plug-ins, installed and kept up to date on macOS" width="100%">
+  </picture>
+</p>
+
+<p align="center">
+  <img alt="Platform: macOS 13+" src="https://img.shields.io/badge/platform-macOS%2013%2B-1C1E26">
+  <img alt="Brands: Ample Sound, Sonnox" src="https://img.shields.io/badge/brands-Ample%20Sound%20%7C%20Sonnox-1C1E26">
+  <img alt="Formats: AU, VST3, VST2, AAX" src="https://img.shields.io/badge/formats-AU%20%7C%20VST3%20%7C%20VST2%20%7C%20AAX-1C1E26">
+  <a href="LICENSE"><img alt="License: GPL v3" src="https://img.shields.io/badge/license-GPL--3.0-B86E00"></a>
+  <a href="https://claude.com/claude-code"><img alt="Built with Claude Code" src="https://img.shields.io/badge/built%20with-Claude%20Code-D97757?logo=claude&logoColor=white"></a>
+</p>
+
 # Plugin Manager
 
-A macOS app that installs, updates and uninstalls your Ample Sound instruments, their sample
-libraries, and your Sonnox plugins from one window.
+A macOS app that installs, updates and uninstalls your Ample Sound instruments, their sample libraries and your
+Sonnox plug-ins from one window, in the formats and folders you choose.
 
-![macOS 13+](https://img.shields.io/badge/macOS-13%2B-black)
-![Rust + Tauri 2](https://img.shields.io/badge/Rust-Tauri%202-orange)
-![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)
+<p align="center">
+  <img
+    src="docs/screenshots/hero.png"
+    alt="The Ample Sound tab: each instrument with its installed formats, latest version, plug-in and library status and
+    release date, three of them selected above the install bar"
+    width="100%">
+</p>
 
-![The Ample Sound tab: each instrument with its installed formats, latest version, plugin and library status, and release date. Three instruments are selected and the Install / Update button is active.](docs/images/ample-tab.png)
+| Brand | Products come from | Installs |
+|---|---|---|
+| **Ample Sound** | your MyAmpleSound account, read after you sign in on amplesound.net | instruments in AU, VST3, VST2 or AAX, the standalone app, and the sample libraries, onto any drive |
+| **Sonnox** | Sonnox's public installer list; licences stay in iLok License Manager | plug-ins in AU, VST3 or AAX, with Pro Tools HDX versions if you want them |
+
+> Plugin Manager is an independent project. It is not affiliated with, endorsed by or sponsored by Ample Sound or
+> Sonnox. It downloads their installers from their own servers and includes none of their files. Activation stays
+> with Ample's Activation Manager and iLok License Manager.
+
+## How it was built
+
+Plugin Manager is made with Claude (Anthropic's AI): the code, the tests and this documentation. What it installs
+and removes is tried on the maintainer's own Mac with the brands' real installers.
 
 ## Features
 
-- **Everything you own in one list.** Ample Sound products come from your MyAmpleSound account,
-  Sonnox products from Sonnox's public installer list. Each brand has its own tab.
-- **Out-of-date detection.** Compares installed plugin versions with the latest release and flags
-  missing formats, updates and unlinked libraries.
-- **Pick your formats.** Install only AU and VST3 (the default), or add VST2 or AAX. Formats you
-  did not choose are left out or removed after installing.
-- **Libraries on an external drive.** Finds `XXX_Library` folders on any attached drive, shows
-  their version, and installs new ones straight onto the drive you choose, no password needed.
-- **One password per batch.** Each product installs as soon as its download finishes, and its
-  installer is deleted afterwards to save space.
-- **Clean uninstall.** Shows every file and folder with sizes before removing anything, and
-  moves them to the Trash by default.
+- **Everything you own in one list.** One tab per brand, Ample's instruments grouped by family, with filters for
+  what needs action, what is installed and what is not.
+- **Out of date at a glance.** Installed versions are read from the plug-ins themselves and compared with the latest
+  release; missing formats, updates and unlinked libraries are flagged.
+- **Your formats, your folders.** AU and VST3 by default, VST2 and AAX if you want them; in the system folders, your
+  user folders or folders you pick. Formats you did not choose are left out or removed afterwards.
+- **Every file of a product in one row.** Open a row to see each installed bundle and library with its version and
+  folder.
 
-Click ▸ on any row to see each installed file, its version and its folder:
+  <img
+    src="docs/screenshots/ample-details.png"
+    alt="Ample Guitar M opened: its AU and VST3 bundles with version 4.1.0 and their folders, and its library on the
+    Samples drive, each with a Show button"
+    width="100%">
 
-![Ample Guitar M expanded: the AU and VST3 plugin bundles with versions and folders, and the library on the Music SSD drive, each with a Show button.](docs/images/product-details.png)
+- **Libraries on an external drive.** Libraries already on an attached drive are found and linked to their
+  plug-in. New ones are unpacked straight onto the drive you choose, without a password.
+- **One password per batch.** Each product installs as soon as its download finishes, and its installer is deleted
+  afterwards to save space.
+- **Sonnox variants counted once.** SuprEsser LL and HR, and VoxDoubler's Thicken and Spread, count under their
+  product.
 
-The Sonnox tab works the same way, with licences handled by iLok:
+  <img src="docs/screenshots/sonnox.png" alt="The Sonnox tab: Oxford and Toolbox plug-ins with installed formats, latest version and status such as Update available, Up to date and Missing formats" width="100%">
 
-![The Sonnox tab listing Oxford and Toolbox plugins with installed formats, latest version, and status such as Update available, Up to date and Missing formats.](docs/images/sonnox-tab.png)
+- **A clean uninstall.** Every file and folder is listed with its size first, and moved to the Trash by default.
 
 ## Quick start
 
-You need macOS 13 or later. In Terminal, from the project folder:
+There is no download yet: the app is built on the Mac that runs it, by one script. On that Mac, with macOS 13 or
+later:
 
-```sh
-bash build.sh
-```
+1. Get the repository: `git clone https://github.com/MaymiPR/Plugin-Manager.git`, or download it from GitHub as a
+   zip and unzip it.
+2. In Terminal, in that folder, run:
 
-The script installs anything missing (Apple command line tools, Rust, the Tauri CLI), builds the
-app, copies it to `/Applications` and opens it. The first build takes 10 to 20 minutes; later
-builds are quick. If it fails, the full output is in `build.log`.
+   ```sh
+   bash build.sh
+   ```
 
-When macOS asks whether Plugin Manager may access a removable volume, click **Allow** so it can
-find libraries on external drives. The app does not need Full Disk Access.
+   It installs what is missing (Apple's command line tools, Rust, the Tauri CLI), builds the app, copies it to
+   `/Applications` and opens it. The first build takes 10 to 20 minutes. If it fails, the output is in `build.log`.
+3. When macOS asks whether Plugin Manager may access files on a removable volume, click **Allow**, so it can find
+   libraries on external drives. It needs no Full Disk Access.
+
+Check: Plugin Manager opens, and its Sonnox tab lists Sonnox's products.
 
 ## Usage
 
-1. **Sign in.** On the Ample Sound tab, click **Sign in to Ample Sound** and sign in on
-   amplesound.net in the window that opens. The app reads your account page and closes the
-   window. Your password is only typed into Ample's site. The Sonnox tab needs no account to
-   list products.
-2. **Choose settings.** Open **Settings** (⌘,) to pick formats, where plugins go, and where new
-   libraries go. Each brand has its own settings.
-3. **Select.** Tick products, or click **Select needed** to pick everything that needs action.
-   Use the filter chips (**Needs action**, **Installed**, **Not installed**) and search to narrow
-   the list.
-4. **Install.** Choose **Plugins**, **Libraries** or both, then click **Install / Update**. macOS
-   asks for your password once. Progress shows in a panel you can hide and reopen.
+1. **Sign in.** On the Ample Sound tab, click **Sign in to Ample Sound** and sign in on amplesound.net in the window
+   that opens. The app reads your account page and closes the window; your password is typed only into Ample's site.
+   The Sonnox tab needs no sign-in.
+2. **Choose settings.** **Settings** (⌘,) holds the formats, the plug-in folders and the library folder, per brand.
+3. **Select.** Tick products, or click **Select needed** for everything that needs action. Shift-click selects a
+   range.
+4. **Install.** Choose **Plugins**, **Libraries** or both, then **Install / Update**. macOS asks for your password
+   once; the progress panel can be hidden and reopened.
 
-<img src="docs/images/install-progress.png" alt="The install progress panel: two downloads finished, a third at 58 of 141 MB, and the first product installing." width="520">
+   <img src="docs/screenshots/pluginmanager-progress.png" alt="The install progress panel: two downloads finished, a third at 58 of 141 MB, and the first product installing" width="520">
 
-Other actions:
+More:
 
-- **Uninstall:** select products and click **Uninstall**. Tick the library box to remove sample
-  libraries too.
-- **Link a found library:** a library shown as *Found, not linked* has a **Link** button that
-  points the plugin at it.
-- **Open Activation Manager**, **Import saved account page**, and **Sign in to sonnox.com** are
-  in the ⋯ menu on each tab.
-
-### Keyboard shortcuts
+- **Uninstall:** select products and click **Uninstall**. Tick the library box to remove the sample libraries too.
+- **Link a library:** a library marked *Found, not linked* has a **Link** button that points its plug-in at it.
+- **The ⋯ menu** on each tab: **Open Activation Manager**, **Import saved account page** (when signing in through
+  the window does not work), **Sign in to sonnox.com** (when a Sonnox download does not start).
 
 | Keys | Action |
 |---|---|
-| ⌘1 / ⌘2 | Ample Sound / Sonnox tab |
+| ⌘1, ⌘2 | Ample Sound tab, Sonnox tab |
 | ⌘F | Search |
 | ⌘R | Check for updates |
-| ⌘A | Select everything visible |
+| ⌘A | Select everything shown |
 | ⌘, | Settings |
-| Esc | Close menu, clear search, hide progress |
-| Shift-click a row | Select a range |
+| Esc | Close a menu, clear the search, hide the progress panel |
 
 ## Configuration
 
-<img src="docs/images/settings-ample.png" alt="Ample Sound settings: formats to install (AU and VST3 ticked), where plugins go (system folders selected), and the sample library folder set to /Volumes/Music SSD." width="450" align="right">
+<img src="docs/screenshots/pluginmanager-settings.png" alt="Ample Sound settings: AU and VST3 ticked, plug-ins in the system folders, and new libraries going to /Volumes/Samples" width="420" align="right">
 
-Settings are per brand:
+Each brand has its own settings:
 
-- **Formats to install:** AU, VST3, VST2, AAX. Ample can also install its standalone app;
-  Sonnox can add Pro Tools HDX (AAX DSP) versions.
-- **Where plugins go:** system folders (recommended), your user folders, or custom folders.
-- **Sample libraries (Ample):** the folder new libraries go in, plus extra folders to search.
-  Pick a whole drive to use Ample's own `Applications/Ample Sound/<instrument>` layout on it.
+- **Formats to install:** AU, VST3, VST2, AAX; Ample's standalone app; Sonnox's Pro Tools HDX versions.
+- **Where plug-ins go:** the system folders (recommended), your user folders, or custom folders.
+- **Sample libraries (Ample):** the folder new libraries go in, and more folders to search. A whole drive gives
+  Ample's own layout, `Applications/Ample Sound/<instrument>` on that drive.
 
-**General** holds the download folder, how many downloads run at once, *Keep installers*, and
-*Check drive access*.
+**General** holds the download folder, the number of downloads at once, **Keep installers** and **Check drive
+access**.
 
-Settings, cached account data and the last install log live in
-`~/Library/Application Support/local.pluginmanager.app/`.
+Settings, the cached product lists and the last install log are in
+`~/Library/Application Support/local.pluginmanager.app/`. What happens behind each step is in
+[docs/how-it-works.md](docs/how-it-works.md).
 
 <br clear="right">
 
-For what happens behind each step (sign-in, format choices, library placement, the password
-helper, uninstall safety checks), see [docs/how-it-works.md](docs/how-it-works.md).
+## Building from source
+
+Rust 1.82 or later and the Tauri CLI 2, on macOS 13 or later; `build.sh` installs both. The steps by hand, the tests
+and the GitHub Actions build are in the [build guide](docs/BUILDING.md).
 
 ## Contributing
 
-Build steps, tests, the project layout and how to add another brand are in
-[docs/development.md](docs/development.md). Run `cargo test --workspace` before sending changes.
+Found a bug? Open an [issue](https://github.com/MaymiPR/Plugin-Manager/issues/new) with the product, its version and
+your macOS version, and attach `work/last-install.log` from the data folder when an install failed. To change the
+code, read [CONTRIBUTING.md](CONTRIBUTING.md) for the tests, the local check and the repository layout. Changes per
+version are in [CHANGELOG.md](CHANGELOG.md).
+
+## Security
+
+Plugin Manager installs and removes software with administrator rights. A way to make it touch files outside what it
+allows is a security bug. Please report it privately, as described in [SECURITY.md](SECURITY.md), not in a public
+issue.
 
 ## License
 
-[GPL-3.0](LICENSE). Not affiliated with Ample Sound or Sonnox. Product licences are still
-handled by Ample's Activation Manager and iLok License Manager.
+Plugin Manager is open source under the [GNU General Public License v3](LICENSE). It is built with
+[Tauri](https://tauri.app) (MIT or Apache-2.0).
+
+Ample Sound, Sonnox, Oxford and iLok are names of their owners and are used only to say which products the app
+installs.

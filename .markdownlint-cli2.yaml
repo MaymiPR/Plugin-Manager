@@ -1,0 +1,14 @@
+# markdownlint for the repository (the Lint workflow and the local check run it). Tables use the compact separator
+# row, so the column-style rule is off; the README opens with a picture and badges, so inline HTML and the
+# first-line-heading rule are off.
+config:
+  default: true
+  MD013:
+    line_length: 200
+    tables: false
+    code_blocks: false
+  MD024:
+    siblings_only: true
+  MD033: false
+  MD041: false
+  MD060: false

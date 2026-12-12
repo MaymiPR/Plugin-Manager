@@ -1,20 +1,15 @@
-# Regenerating the README screenshots
+# Screenshots
 
-The images in `docs/images` are the real UI from `ui/`, run in headless Chrome with sample
-data instead of the Tauri backend. `shim.js` stands in for `window.__TAURI__`; the install
-progress shot replays progress events, so nothing is downloaded or installed.
+The images the README and the documents show. Each is the real interface from `ui/`, run on sample data built
+from the test fixtures, with nothing private in it: no account name, personal path or real drive name.
+`bash scripts/make_screenshots.sh` writes them all; its header names what it needs.
 
-The sample data comes from the test fixtures (an anonymized account page and a saved Sonnox
-feed) plus a few made-up installed plugins, built by the `overview_json` example.
+| File | Shows |
+|---|---|
+| `hero.png` | The Ample Sound tab with three instruments selected and the install bar |
+| `ample-details.png` | An instrument's row opened: its AU and VST3 bundles and its library, each with its folder |
+| `sonnox.png` | The Sonnox tab with installed, out-of-date and missing-format plug-ins |
+| `pluginmanager-progress.png` | The install progress panel: downloads finished and in progress, one product installing |
+| `pluginmanager-settings.png` | Ample Sound settings: formats, plug-in folders and the sample library folder |
 
-```sh
-# From the repository root. Needs Node 18+, Chrome or Chromium, and Python with Pillow.
-cargo run -q -p pm-core --example overview_json -- crates/pm-core/tests/fixtures/account_list.html \
-  | sed 's#/tmp/pm-preview/SampleDrive#/Volumes/Music SSD#g' > /tmp/overview.json
-cd docs/screenshots
-npm install --no-save puppeteer-core@23
-CHROME=/path/to/chrome node shoot.mjs ../../ui /tmp/overview.json /tmp/shots
-python3 optimize.py /tmp/shots ../images
-```
-
-`optimize.py` crops each shot, scales it to at most 1600 px wide and saves it as a 256-colour PNG.
+The progress view replays progress events; nothing was downloaded or installed to take it.

@@ -1,4 +1,4 @@
 target/
 src-tauri/gen/
 .DS_Store
-docs/screenshots/node_modules/
+scripts/screenshots/node_modules/

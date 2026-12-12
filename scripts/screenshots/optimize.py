@@ -2,11 +2,11 @@ import os, sys
 from PIL import Image
 src, out = sys.argv[1], sys.argv[2]
 jobs = {  # source -> (target name, crop box in 2x source pixels or None)
-    'ample-tab.png': ('ample-tab.png', None),
-    'details.png': ('product-details.png', (0, 380, 2360, 1150)),
-    'install-progress.png': ('install-progress.png', (1395, 918, 2330, 1372)),
-    'sonnox-tab.png': ('sonnox-tab.png', (0, 0, 2360, 920)),
-    'settings.png': ('settings-ample.png', (550, 80, 1810, 1440)),
+    'ample-tab.png': ('hero.png', None),
+    'details.png': ('ample-details.png', (0, 380, 2360, 1150)),
+    'install-progress.png': ('pluginmanager-progress.png', (1395, 918, 2330, 1372)),
+    'sonnox-tab.png': ('sonnox.png', (0, 0, 2360, 920)),
+    'settings.png': ('pluginmanager-settings.png', (550, 80, 1810, 1440)),
 }
 os.makedirs(out, exist_ok=True)
 for s, (name, box) in jobs.items():
@@ -16,5 +16,5 @@ for s, (name, box) in jobs.items():
     w = max(w, min(im.width, 900))
     im = im.resize((w, round(im.height * w / im.width)), Image.LANCZOS)
     q = im.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
-    p = os.path.join(out, name); q.save(p, optimize=True)
+    p = os.path.join(out, name); q.save(p, optimize=True)  # small files for the README
     print(f'{name:24} {im.size} {os.path.getsize(p)//1024} KB')

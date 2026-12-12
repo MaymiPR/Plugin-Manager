@@ -418,10 +418,10 @@ mod tests {
 
     #[test]
     fn drive_roots_use_amples_layout() {
-        let mut vs = VendorSettings { library_root: Some(PathBuf::from("/Volumes/Music SSD")), ..Default::default() };
-        assert_eq!(library_root(&vs, "AGM"), PathBuf::from("/Volumes/Music SSD/Applications/Ample Sound/AGM"));
-        vs.library_root = Some(PathBuf::from("/Volumes/Music SSD/Samples"));
-        assert_eq!(library_root(&vs, "AGM"), PathBuf::from("/Volumes/Music SSD/Samples"));
+        let mut vs = VendorSettings { library_root: Some(PathBuf::from("/Volumes/Samples")), ..Default::default() };
+        assert_eq!(library_root(&vs, "AGM"), PathBuf::from("/Volumes/Samples/Applications/Ample Sound/AGM"));
+        vs.library_root = Some(PathBuf::from("/Volumes/Samples/Samples"));
+        assert_eq!(library_root(&vs, "AGM"), PathBuf::from("/Volumes/Samples/Samples"));
     }
 
     #[test]

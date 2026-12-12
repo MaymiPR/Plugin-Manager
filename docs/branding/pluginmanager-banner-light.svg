@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420" role="img" aria-label="Plugin Manager: Ample Sound and Sonnox plug-ins, installed and kept up to date on macOS">
+  <!-- the mark: the app icon, three mixer faders -->
+  <g transform="translate(566 24) scale(0.1445)">
+    <rect width="1024" height="1024" rx="215" fill="#1C1E26"/>
+    <rect x="225" y="205" width="115" height="615" rx="57.5" fill="#3C404E"/>
+  <rect x="451" y="205" width="114" height="615" rx="57" fill="#3C404E"/>
+  <rect x="676" y="205" width="115" height="615" rx="57.5" fill="#3C404E"/>
+  <rect x="168" y="412" width="229" height="138" rx="48" fill="#FFAA3C"/>
+  <rect x="394" y="536" width="228" height="137" rx="48" fill="#78C8FF"/>
+  <rect x="619" y="321" width="229" height="137" rx="48" fill="#A0E68C"/>
+  </g>
+  <g font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" text-anchor="middle">
+    <text x="640" y="272" font-size="84" font-weight="700" fill="#B86E00" letter-spacing="1">Plugin Manager</text>
+    <text x="640" y="322" font-size="28" fill="#3B3D42">Ample Sound and Sonnox plug-ins, installed and kept up to date</text>
+    <text x="640" y="378" font-size="20" fill="#6E727A" letter-spacing="1">macOS   ·   Rust and Tauri   ·   Open source</text>
+  </g>
+</svg>

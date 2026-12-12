@@ -1,4 +1,4 @@
-// Screenshots of the real UI (ui/) running on sample data. See README.md here.
+// Screenshots of the real UI (ui/) running on sample data. Run by scripts/make_screenshots.sh.
 // Usage: node shoot.mjs <repo>/ui <overview.json> <out dir>
 // Set CHROME to your Chrome or Chromium binary (default /usr/bin/google-chrome).
 import puppeteer from "puppeteer-core";
